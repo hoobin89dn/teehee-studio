@@ -57,14 +57,6 @@ function detail(id){
  $('#choose').textContent=existing?(existing.id===id?'Xem trong giỏ':'Thay '+existing.name):'Thêm vào giỏ ↗';
  panel(i.name,meta(i)+'\n'+i.desc,'detail');
 }
-function slots(){
- const q=bag.quote(coupon.value),prior=hour.value;
- const times=availableSlots(date.value,q.time);
- hour.replaceChildren(...times.map(t=>new Option(t,t)));
- if(times.includes(prior))hour.value=prior;
- if(!times.length)hour.add(new Option('Chọn ngày khác',''));
- confirmSlot.disabled=!times.length||!q.valid;
-}
 function totals(){
  const q=bag.quote(coupon.value);
  $('#feedback').textContent=!q.valid?'Mã chưa đúng. Nhập TEEHEE hoặc xóa mã để tiếp tục.':
@@ -101,13 +93,9 @@ function renderBag(){
  service.value='';totals();
 }
 function book(){
- showLastVisit();
- const now=new Date();date.min=now.toLocaleDateString('sv-SE');
- if(!date.value||date.value<date.min){
-  now.setDate(now.getDate()+1);date.value=now.toLocaleDateString('sv-SE');
- }
+ initSchedule();
  renderBag();
- panel('Giỏ dịch vụ','','bag');
+ panel(editing?'Đổi lịch hẹn':'Giỏ dịch vụ','','bag');
 }
 function addLook(id){
  const preview=document.createElement('canvas');preview.width=preview.height=400;
@@ -118,7 +106,7 @@ function addLook(id){
 $('#close').onclick=()=>modal.close();
 $('#choose').onclick=()=>{bag.add(detailId);book()};
 service.onchange=()=>{if(service.value!=='')bag.add(Number(service.value))};
-date.onchange=slots;coupon.oninput=totals;
+date.onchange=()=>slots();coupon.oninput=totals;
 $('#continue').onclick=()=>modal.close();
 document.addEventListener('click',e=>{
  if(!hamb.contains(e.target))menu(false);
@@ -137,30 +125,3 @@ document.addEventListener('click',e=>{
   bag.replace(list.map(i=>i.id));book();
  }
 });
-form.onsubmit=e=>{
- e.preventDefault();
- const q=bag.quote(coupon.value);
- if(!q.valid||!q.rows.length||!availableSlots(date.value,q.time).includes(hour.value)){slots();return}
- const note=q.rows.map(i=>i.name).join(' + ')+'\n'+hour.value+' · '+date.value.split('-').reverse().join('/')+' · '+q.time+' phút\n'+money(q.total);
- try{
-  localStorage.setItem('teehee-last-v23',JSON.stringify({note,image:attachment?.image||null}));
-  coupon.value='';bag.clear();
-  panel('Đã lưu lịch mẫu',note+'\nChỉ lưu trên thiết bị này, chưa gửi đến tiệm.');
- }catch{panel('Chưa lưu được lịch',note+'\nKiểm tra dung lượng và quyền lưu của trình duyệt.')}
-};
-renderBag();
-function showLastVisit(){
- const box=$('#lastVisit'),image=$('#lastVisit img');
- box.hidden=true;box.open=false;
- try{
-  const saved=JSON.parse(localStorage.getItem('teehee-last-v23'));
-  if(!saved?.note)return;
-  $('#lastVisit p').textContent=saved.note;
-  image.hidden=!saved.image?.startsWith('data:image/jpeg;base64,');
-  if(!image.hidden)image.src=saved.image;
-  box.hidden=false;
- }catch{}
-}
-$('#forget').onclick=()=>{
- localStorage.removeItem('teehee-last-v23');$('#lastVisit img').removeAttribute('src');showLastVisit();
-};

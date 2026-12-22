@@ -290,3 +290,4 @@ footer .logo{color:#fff2df}
 @media(prefers-reduced-motion:reduce){
  .card:hover img,.cta:hover,.heart:hover{transform:none}
 }
+#visits article{border-top:1px solid var(--line);padding:12px 0}#visits button{color:var(--wine);margin-right:26px;text-decoration:underline}#team select{font-size:15px}
