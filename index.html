@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="vi"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>TeeHee Studio — Nails, Spa & Gội đầu dưỡng sinh</title>
-<link rel="stylesheet" href="style.css?v=21">
+<link rel="stylesheet" href="style.css?v=22">
 <body id="home">
 <header><a class="logo" href="#home">TeeHee<small>STUDIO</small></a>
 <nav><a href="#home">Trang chủ</a><a href="#nails">Mẫu nail</a><a href="#studio">Thử nail AI</a><a href="#care">Spa & Gội đầu</a><a href="#prices">Bảng giá</a></nav>
@@ -20,7 +20,8 @@
 <section id="nails" class="pad">
 <div class="row"><h2>Bộ sưu tập <em>nail</em></h2>
 <div id="filters"><button data-filter="all">Tất cả</button><button data-filter="basic">Sơn gel</button><button data-filter="shine">Hiệu ứng</button><button data-filter="art">Nail art</button><button data-filter="saved">♡ Đã lưu</button></div></div>
-<div id="grid"></div></section>
+<div class="find"><input type="search" id="search" placeholder="Tìm màu, kiểu móng, tên mẫu…" aria-label="Tìm mẫu nail"><span id="count" role="status"></span></div>
+<div id="grid"></div><button id="more" class="cta"></button></section>
 <section class="pad" id="studio">
 <div class="stage"><div class="frame"><canvas width="900" height="900" aria-label="Ảnh thử nail. Chạm để đặt móng, kéo để di chuyển."></canvas><video id="cam" playsinline muted hidden></video><div id="divider" hidden></div><button id="reset">↺ Ảnh mẫu</button></div>
 <label class="compare">Trước <input type="range" min="0" max="100" value="0" aria-label="So sánh trước và sau" id="compare"> Sau</label>
@@ -31,7 +32,7 @@
 <input type="file" id="upload" accept="image/*" hidden>
 <div class="switch"><button id="all" aria-pressed="true">Cả bàn tay</button><button id="one" aria-pressed="false">Từng ngón</button></div>
 <div id="targets" hidden></div>
-<div id="swatches"></div><strong id="picked"></strong>
+<label for="lookChoice">Chọn mẫu để thử</label><select id="lookChoice"></select><div id="swatches"></div><strong id="picked"></strong>
 <div id="shapes" class="switch"><button aria-pressed="true">Tròn</button><button aria-pressed="false">Vuông</button><button aria-pressed="false">Hạnh nhân</button></div>
 <button id="suggest">✧ Gợi ý màu theo ảnh</button><p id="hint" role="status"></p>
 <details><summary>Chỉnh vị trí & kích thước</summary>
@@ -54,4 +55,4 @@
 <button data-book><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M3 10h18M8 3v4M16 3v4"/></svg>Đặt lịch</button></div>
 <dialog aria-labelledby="title"><button id="close" aria-label="Đóng">×</button><img id="photo" alt=""><div class="inner"><h2 id="title"></h2><p id="desc"></p><button id="tryNow">Thử trên tay mình ↗</button><button id="choose" class="cta">Đặt lịch với dịch vụ này ↗</button>
 <form hidden><label>Dịch vụ<select id="service"></select></label><label>Ngày hẹn<input id="day" type="date" required></label><label>Giờ hẹn<select id="hour" required></select></label><p id="total"></p><p>Bản trải nghiệm chỉ lưu lịch trên thiết bị này. TeeHee chưa nhận lịch hẹn.</p><button class="cta">Lưu lịch mẫu</button></form></div></dialog>
-<script src="app.js?v=21"></script><script src="studio.js?v=21"></script></body></html>
+<script src="looks.js?v=22"></script><script src="app.js?v=22"></script><script src="studio.js?v=22"></script></body></html>
