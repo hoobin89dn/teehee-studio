@@ -37,9 +37,74 @@ function showTimes(){
  if(hour.value)statusBox.textContent='Dự kiến kết thúc '+clock(start+bag.quote().time)+' · Giờ Việt Nam';
 }
 hour.onchange=showTimes;
+let step=0,kind='nail'
+const panes=[...form.querySelectorAll('.pane')],journey=[...$('#journey').children]
+function renderPicks(){
+ const selected=bag.quote().rows.map(i=>i.id)
+ $('#picks').innerHTML=items.filter(i=>groupOf(i)===kind).map(i=>
+  `<button type="button" data-pick="${i.id}" aria-pressed="${selected.includes(i.id)}"><img loading="lazy" alt="" src="${i.src}"><b>${i.name}</b><small>${money(i.cost)} · ${i.time}′</small></button>`).join('')
+}
+$('#kinds').onclick=e=>{
+ if(!e.target.dataset.kind)return
+ kind=e.target.dataset.kind
+ for(const b of $('#kinds').children)b.setAttribute('aria-pressed',b.dataset.kind===kind)
+ renderPicks();$('#picks').scrollLeft=0
+}
+$('#picks').onclick=e=>{
+ const b=e.target.closest('[data-pick]')
+ if(b){bag.add(+b.dataset.pick);$('#picks [data-pick="'+b.dataset.pick+'"]').focus({preventScroll:true})}
+}
+function updateBar(){
+ const q=bag.quote(coupon.value)
+ $('#amount').innerHTML=`<small>${q.rows.length?'Tạm tính · '+q.time+' phút':'Chưa chọn dịch vụ'}</small><b>${money(q.total)}</b>`
+ $('#menuNotice').textContent=menuReady?'':'Đang tải bảng giá…'
+ $('#nextStep').disabled=!q.rows.length||!menuReady||(step===1&&!hour.value)
+ confirmSlot.disabled=!q.valid||!hour.value||!assignments.has(+hour.value)||sending||step!==2
+ journey.forEach((b,i)=>{b.disabled=i>step;b.setAttribute('aria-current',i===step?'step':'false')})
+}
+function goStep(n){
+ step=n
+ $('#client').disabled=$('#phone').disabled=n!==2
+ date.disabled=n!==1
+ panes.forEach((p,i)=>p.hidden=n!==i)
+ $('#title').textContent=[editing?'Đổi lịch hẹn':'Đặt lịch', 'Chọn ngày giờ','Kiểm tra lịch hẹn'][n]
+ $('#prevStep').hidden=!n
+ $('#nextStep').hidden=n===2
+ $('#nextStep').textContent=n?'Tiếp tục →':'Chọn giờ →'
+ confirmSlot.hidden=n!==2
+ $('#bookingError').textContent=''
+ if(n===1)slots()
+ if(n===2){
+  const q=bag.quote()
+  $('#review').textContent=date.value.split('-').reverse().join('/')+'   ·   '+clock(+hour.value)+' – '+clock(+hour.value+q.time)+'\n'+q.rows.map((r,i)=>r.name+'  ·  '+roster[assignments.get(+hour.value)[i]-1].label).join('\n')
+  totals()
+ }
+ updateBar()
+ $('#title').tabIndex=-1;$('#title').focus({preventScroll:true});modal.scrollTop=0
+}
+journey.forEach((b,i)=>b.onclick=()=>goStep(i))
+$('#prevStep').onclick=()=>goStep(step-1)
+$('#nextStep').onclick=()=>goStep(step+1)
+$('#retry').onclick=()=>slots()
+function drawDates(){
+ $('#dates').innerHTML=Array.from({length:7},(_,i)=>{
+  const d=vnDay(i),weekday=new Date(d).getUTCDay()
+  return `<button type="button" data-date="${d}" aria-pressed="${date.value===d}">${['Hôm nay','Mai'][i]||(weekday?'Th '+(weekday+1):'CN')}<b>${d.slice(8)}/${d.slice(5,7)}</b></button>`
+ }).join('')
+}
+$('#dates').onclick=e=>{
+ const b=e.target.closest('[data-date]')
+ if(b){date.value=b.dataset.date;date.onchange();$('#dates [aria-pressed=true]').focus({preventScroll:true})}
+}
+$('#times').onclick=e=>{
+ if(!e.target.dataset.time)return
+ hour.value=e.target.dataset.time
+ for(const b of $('#times').children)b.setAttribute('aria-pressed',b.dataset.time===hour.value)
+ showTimes();updateBar()
+}
 async function slots(){
  const version=++requests,q=bag.quote(coupon.value),day=date.value,prior=hour.value;
- confirmSlot.disabled=true;hour.replaceChildren();assignments.clear();
+ hour.replaceChildren();assignments.clear();drawDates();$('#times').replaceChildren();$('#retry').hidden=true;updateBar()
  team.innerHTML=q.rows.map(row=>`<label>${row.name}<select data-group="${row.group}"><option value="0">Tự chọn nhân viên còn trống</option>${[0,1].map(j=>`<option value="${firstWorker[row.group]+j}">${roster[firstWorker[row.group]+j-1]?.label||categories[row.group]}</option>`).join('')}</select></label>`).join('');
  for(const select of team.children){
   const el=select.querySelector('select');el.value=choices[el.dataset.group]||0;
@@ -61,15 +126,19 @@ async function slots(){
    }
    if(ids.length===q.rows.length){assignments.set(start,ids);hour.add(new Option(clock(start),start))}
   }
-  if(!hour.length){statusBox.textContent='Hết giờ phù hợp. Thử ngày khác hoặc đổi nhân viên.';return}
-  if(assignments.has(+prior))hour.value=prior;
-  showTimes();confirmSlot.disabled=!q.valid||sending;
- }catch{if(version===requests)statusBox.textContent='Không tải được lịch. Chọn lại ngày để thử lại.'}
+  if(!hour.length){$('#retry').hidden=false;statusBox.textContent='Hết giờ phù hợp. Thử ngày khác hoặc đổi nhân viên.';return}
+  hour.value=assignments.has(+prior)?prior:'';
+  $('#times').innerHTML=[...hour.options].map(o=>`<button type="button" data-time="${o.value}" aria-pressed="${o.selected}">${o.text}</button>`).join('')
+  statusBox.textContent='Chọn giờ bắt đầu · Giờ Việt Nam';
+  showTimes();updateBar();
+ }catch{if(version===requests){$('#retry').hidden=false;statusBox.textContent='Không tải được lịch.'}}
 }
 function persist(){
  try{localStorage.setItem(storage,JSON.stringify(visits));return true}catch{return false}
 }
 function showVisits(){
+ $('#pastBookings').hidden=!visits.length
+ $('#pastBookings summary').textContent='Lịch của tôi ('+visits.length+')'
  const root=$('#visits');root.replaceChildren();
  for(const visit of visits){
   const line=document.createElement('article'),p=document.createElement('p');
@@ -102,10 +171,10 @@ modal.addEventListener('close',resetEdit);
 form.onsubmit=async e=>{
  e.preventDefault();
  const q=bag.quote(coupon.value),start=+hour.value,workers=assignments.get(start);
- if(sending||!q.valid||!workers||!q.rows.length||confirmSlot.disabled)return;
+ if(step!==2||sending||!q.valid||!workers||!q.rows.length||confirmSlot.disabled)return;
  const day=date.value,ids=q.rows.map(i=>i.id),promo=coupon.value.trim().toUpperCase();
  const data={d:day,t:start,ids,staff_ids:workers,client_name:$('#client').value.trim(),client_phone:$('#phone').value,promo,manage:editing?.manage||null};
- sending=true;form.inert=true;confirmSlot.disabled=true;$('#close').disabled=true;statusBox.textContent='Đang lưu lịch…';
+ sending=true;form.inert=true;confirmSlot.textContent='Đang lưu…';confirmSlot.disabled=true;$('#close').disabled=true;$('#bookingError').textContent='Đang lưu lịch…';
  try{
   const result=await rpc('book',{...data,expected:q.total,minutes:q.time});
   const note=day.split('-').reverse().join('/')+' · '+clock(start)+' – '+clock(start+q.time)+'\n'+q.rows.map((i,j)=>i.name+' · '+roster[workers[j]-1].label).join('\n')+'\n'+money(result.total)+' · Mã '+result.code.slice(0,8).toUpperCase();
@@ -113,8 +182,8 @@ form.onsubmit=async e=>{
   const ok=persist(),title=editing?'Đã đổi lịch':'Đã đặt lịch';
   resetEdit();coupon.value='';bag.clear();choices={};$('#client').value='';$('#phone').value='';
   panel(title,note+(ok?'\nMở Đặt lịch để xem, đổi hoặc hủy trên máy này.':'\nKhông lưu được trên máy. Hãy ghi lại mã lịch.'));
- }catch(err){await slots();statusBox.textContent=err.message+' Vui lòng kiểm tra trước khi đặt lại.';statusBox.scrollIntoView({block:'center'})}
- finally{sending=false;form.inert=false;$('#close').disabled=false}
+ }catch(err){if(err.message.includes('Khung giờ')){hour.value='';goStep(1)}else{$('#bookingError').textContent=err.message;$('#bookingError').scrollIntoView({block:'center'})}}
+ finally{sending=false;form.inert=false;confirmSlot.textContent=editing?'Xác nhận đổi lịch':'Xác nhận đặt lịch';$('#close').disabled=false;updateBar()}
 };
 modal.addEventListener('cancel',e=>{if(sending)e.preventDefault()});
 renderBag();
@@ -131,7 +200,7 @@ rpc('menu',{}).then(({staff,catalog})=>{
  $('#filters [aria-pressed="true"]')?.click();
  $('#careFilter [aria-pressed="true"]')?.click();
  renderPrices();renderOptions();bundles();renderBag();
-}).catch(()=>{statusBox.textContent='Không tải được menu mới. Hãy tải lại trang.'});
+}).catch(()=>{$('#menuNotice').textContent='Không tải được bảng giá. Hãy tải lại trang.'});
 
 const cardPass=$('#cardPass'),clubResult=$('#clubResult')
 let cardRequest=0
@@ -160,7 +229,7 @@ $('#lookup').onclick=async()=>{
    apply.onclick=()=>{
     coupon.value=code;totals()
     if(!bag.quote().rows.length)service.focus()
-    else coupon.focus()
+    else $('#nextStep').focus()
    }
    clubResult.append(apply)
   }
@@ -173,3 +242,5 @@ function openClub(){
 }
 $('#openClub').onclick=openClub
 if(location.hash==='#club')openClub()
+
+if(location.hash==='#booking')book()

@@ -71,7 +71,7 @@ function totals(){
  ${q.rate?`<div>${q.combo?'Combo':'TEEHEE'} −${q.rate}% <span>−${money(q.discount-q.bonus)}</span></div>`:''}
  ${q.bonus?'<div>TeeHee Club <span>−50.000 ₫</span></div>':''}
  <div>Tổng · ${q.time} phút <strong>${money(q.total)}</strong></div><small>Hoàn tất buổi này · +${Math.floor(q.total/10)} điểm</small>`;
- slots();
+ updateBar();
 }
 function renderBag(){
  const q=bag.quote();
@@ -84,9 +84,9 @@ function renderBag(){
   <img alt="" src="${i.id===attachment?.id?attachment.image:i.src}">
   <div>${i.name}<small>${meta(i)}</small>
   ${i.id===attachment?.id?'<button type="button" id="detach">Gỡ ảnh thử</button>':''}</div>
-  <button type="button" data-remove="${i.id}" aria-label="Bỏ ${i.name}">×</button></div>`).join('')||'<p>Chọn dịch vụ lẻ hoặc một combo bên dưới.</p>';
+  <button type="button" data-remove="${i.id}" aria-label="Bỏ ${i.name}">×</button></div>`).join('')||'';
  if(!count)$('#cartRows').insertAdjacentHTML('beforeend','<button type="button" id="browse">Khám phá combo ↗</button>');
- $('#checkout').hidden=!count;
+ renderPicks();
  $("#privacy").hidden=!attachment;
  const next=suggest(q.rows,items);
  tip.hidden=!next;
@@ -100,7 +100,8 @@ function renderBag(){
 function book(){
  initSchedule();
  renderBag();
- panel(editing?'Đổi lịch hẹn':'Giỏ dịch vụ','','bag');
+ panel('Đặt lịch','','bag');
+ goStep(0);
 }
 function addLook(id){
  const preview=document.createElement('canvas');preview.width=preview.height=400;
@@ -111,7 +112,7 @@ function addLook(id){
 $('#close').onclick=()=>modal.close();
 $('#choose').onclick=()=>{bag.add(detailId);book()};
 service.onchange=()=>{if(service.value!=='')bag.add(Number(service.value))};
-date.onchange=()=>slots();coupon.oninput=totals;
+date.onchange=()=>{hour.value='';slots()};coupon.oninput=totals;
 $('#continue').onclick=()=>modal.close();
 document.addEventListener('click',e=>{
  if(!hamb.contains(e.target))menu(false);

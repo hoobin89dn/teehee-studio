@@ -1,0 +1,62 @@
+dialog:has(#reservation:not([hidden])){width:min(100%,570px);max-width:100%;max-height:94dvh;scroll-padding:60px 0 100px;box-shadow:0 22px 90px #30131b44}
+.inner:has(#reservation:not([hidden])){--pad:clamp(16px,4vw,28px);padding:var(--pad) var(--pad) 0;background:linear-gradient(#fae8e2,transparent 160px)}
+.inner:has(#reservation:not([hidden])) #title{margin:0 0 17px;color:#58152a;outline:none;font:normal 32px Georgia}
+.inner:has(#reservation:not([hidden])) #title:before{content:"TEEHEE   /   STUDIO";display:block;font:600 10px system-ui;letter-spacing:.2em;margin:3px 0 7px}
+#reservation{font:15px/1.45 system-ui;color:#452730}
+#reservation input,#reservation select,#team select{font:16px system-ui;border-radius:13px;min-width:0;max-width:100%}
+#reservation :focus-visible{outline:3px solid #b36535;outline-offset:2px}
+#journey,#kinds,#paybar,.dateRow{display:flex;align-items:center;gap:8px}
+#journey{margin-bottom:15px;counter-reset:stage}
+#journey button{counter-increment:stage;flex:1;border-bottom:3px solid #e9d9d4;padding:7px 0 10px;font-size:13px;opacity:1;color:#806969}
+#journey button:before{content:counter(stage) ". "}
+#journey [aria-current=step]{border-color:var(--wine);color:var(--wine);font-weight:700}
+#kinds{margin:14px 0 8px}
+#kinds button,#dates button,#times button{background:white;color:#672337;border:1px solid #e6d5cd;border-radius:13px;min-height:44px;font-size:14px}
+#kinds button{flex:1;border-radius:40px}
+#reservation button[aria-pressed=true]:not([data-pick]){background:var(--wine);color:white;border-color:var(--wine)}
+#picks,#dates{display:flex;overflow-x:auto;scroll-snap-type:x proximity;gap:10px;padding:6px 0 10px;scrollbar-width:thin;scrollbar-color:#d1aaa0 transparent}
+#picks button,#dates button{scroll-snap-align:start;flex:none}
+#picks button{width:clamp(139px,38vw,164px);border-radius:16px;position:relative;text-align:left;align-self:flex-start}
+#picks img{width:100%;aspect-ratio:1.25;object-fit:cover;border-radius:15px;display:block;margin-bottom:7px}
+#picks b,#picks small{display:block;line-height:1.35}
+#picks small,.cartRow small,#amount small,#staffChoice small{color:#805f59;font-size:12px;margin-top:3px}
+#picks button[aria-pressed=true]:after{content:'✓';position:absolute;right:7px;top:7px;background:var(--wine);color:white;text-align:center;width:26px;line-height:26px;border:2px solid white;border-radius:50%}
+#reservation .cartRow{background:#f6eae5;border:0;border-radius:16px;padding:9px;margin:7px 0;font-weight:600}
+.cartRow small{font-weight:400}
+#reservation #club{padding:12px;background:white}
+#reservation #club summary{font:500 15px system-ui}
+#reservation #serviceLabel{margin-top:8px}
+#reservation #continue{margin-bottom:18px}
+.dateRow{justify-content:space-between}
+#reservation #day{width:166px;margin:0;padding:8px}
+#dates button{padding:9px;width:75px;font-size:12px}
+#dates b{display:block;font-size:15px}
+#staffChoice{padding:12px 0;margin:4px 0 18px;border-block:1px solid var(--line)}
+#staffChoice summary{cursor:pointer}
+#times{display:grid;grid-template-columns:repeat(auto-fit,minmax(70px,1fr));gap:7px;margin:12px 0}
+#times button{font-variant-numeric:tabular-nums}
+#availability,#retry,#bookingError,#reservation [aria-invalid=true]+p{color:var(--wine)}
+#retry{padding:12px}
+#review{white-space:pre-line;background:linear-gradient(120deg,#55182d,#8f3546);color:white;border-radius:16px;padding:17px;line-height:1.8}
+#review:first-line{font-weight:bold}
+#total small{color:#7e5140}
+#paybar{position:sticky;bottom:0;z-index:1;margin:18px calc(-1 * var(--pad)) 0;background:#fffaf7;padding:13px var(--pad) max(14px,env(safe-area-inset-bottom));border-top:1px solid var(--line);box-shadow:0 -8px 22px #54243409}
+#prevStep{font-size:23px;min-width:36px;min-height:44px}
+#amount{margin-right:auto}
+#amount b{display:block;color:var(--wine);font-size:18px}
+#paybar .cta{width:auto;padding:0 16px;min-height:49px;line-height:1.25;font:600 14px system-ui;align-items:center}
+@media(max-width:600px){dialog[open]:has(#reservation:not([hidden])){margin:auto auto 0;border-radius:24px 24px 0 0;width:100vw;max-height:95dvh}#paybar .cta{padding:0 12px}#amount small{display:block;line-height:1.2}#journey button{font-size:12px}}
+@media(prefers-reduced-motion:no-preference){.pane:not([hidden]){animation:floatIn .22s ease-out}}
+#reservation #availability{margin:3px 0 8px}
+#reservation #times button{min-height:44px}
+#reservation #times{gap:6px}
+#pastBookings{margin:10px 0 14px;color:var(--wine)}
+#pastBookings summary{cursor:pointer}
+#reservation #checkout label{margin-top:10px}
+#reservation #checkout .fine,#reservation #feedback{margin:7px 0 10px;line-height:1.4}
+#reservation #total{padding:6px 0}
+#reservation #total>div{margin:3px 0}
+#bookingError:empty,#menuNotice:empty{display:none}
+#reservation #review{padding:13px 16px}
+#reservation :is(input,select,button){scroll-margin-bottom:12px}
+@media(min-width:600px){#picks{scrollbar-width:auto}#picks button:hover img{filter:brightness(.92)}}
