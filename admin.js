@@ -39,6 +39,7 @@ async function request(p={op:'read'},background=false){
    if(value.code==='42501'){logout();$('#msg').textContent='Khóa không đúng.';return}
    throw Error(value.message)
   }
+  if(p.op==='quote'){$('#msg').textContent='';showQuote(value,p);return}
   db=value;syncPending=false
   displayAlerts(Object.values(db.activity||{}).filter(a=>!a.seen&&!a.archived).map(a=>a.revision))
   if(['reminded','unmark'].includes(p.op))closeSheet()
@@ -54,6 +55,7 @@ async function request(p={op:'read'},background=false){
   if(p.op==='service'&&!('id' in p)){filter='all';find.value='';sort.value='latest'}
   draw();$('#msg').textContent=p.op==='read'?'':'Đã lưu'
   if(p.op==='service')closeSheet()
+  if(p.op==='settle')showReceipt(db.receipts.find(r=>r.id===p.receipt))
   if(p.op!=='read')setTimeout(()=>{if($('#msg').textContent==='Đã lưu')$('#msg').textContent=''},2500)
   if(['tier','gift','revoke_gift'].includes(p.op)){
    profile(p.phone)
@@ -62,7 +64,7 @@ async function request(p={op:'read'},background=false){
   }
   if(p.op==='note'||p.op==='reward'){profile(p.phone);$('#notice').textContent=p.op==='note'?'Đã lưu ghi chú':'Đã đổi điểm. Voucher mới ở đầu danh sách.'}
  }catch(e){
-  if(seq===current)$(sheet.open?'#notice':'#msg').textContent=({invalid_gift:'Kiểm tra mã voucher và hạn dùng.',duplicate_code:'Mã đã tồn tại. Hãy chọn mã khác.',customer_exists:'Số điện thoại đã có hồ sơ. Hãy tìm theo số này.',customer_archived:'Khách đang ở mục Đã xóa. Hãy khôi phục hồ sơ cũ.',invalid_customer:'Kiểm tra họ tên và số điện thoại.',changed:'Có thay đổi từ nơi khác. Đóng và làm mới trước khi sửa.',service_invalid:'Kiểm tra tên, đường dẫn ảnh HTTPS và thời lượng chia hết cho 5.',points_changed:'Số dư đã thay đổi. Hãy làm mới.',shift:'Ca không hợp lệ hoặc vướng lịch đã đặt.',stale:'Lịch đã thay đổi. Hãy làm mới.',photo:'Kiểm tra tên và URL ảnh HTTPS.'})[e.message]||'Không thể đồng bộ. Hãy làm mới để kiểm tra.'
+  if(seq===current)$(sheet.open?'#notice':'#msg').textContent=({already_paid:'Đã ghi nhận phiếu này. Vui lòng kiểm tra sổ thu.',sale_changed:'Số tiền thay đổi. Tính lại trước khi thu.',sale_invalid:'Kiểm tra các khoản thu và giảm giá.',invalid_reward:'Voucher không hợp lệ, đã dùng hoặc chưa đủ điều kiện.',invalid_gift:'Kiểm tra mã voucher và hạn dùng.',duplicate_code:'Mã đã tồn tại. Hãy chọn mã khác.',customer_exists:'Số điện thoại đã có hồ sơ. Hãy tìm theo số này.',customer_archived:'Khách đang ở mục Đã xóa. Hãy khôi phục hồ sơ cũ.',invalid_customer:'Kiểm tra họ tên và số điện thoại.',changed:'Có thay đổi từ nơi khác. Đóng và làm mới trước khi sửa.',service_invalid:'Kiểm tra tên, đường dẫn ảnh HTTPS và thời lượng chia hết cho 5.',points_changed:'Số dư đã thay đổi. Hãy làm mới.',shift:'Ca không hợp lệ hoặc vướng lịch đã đặt.',stale:'Lịch đã thay đổi. Hãy làm mới.',photo:'Kiểm tra tên và URL ảnh HTTPS.'})[e.message]||'Không thể đồng bộ. Hãy làm mới để kiểm tra.'
  }finally{if(seq===current)sheet.inert=main.inert=login.inert=false}
 }
 const username=$('#username'),alternate=$('#alternate')
@@ -110,12 +112,13 @@ function appointment(v,actions){
   const t=clock(pos);pos+=v.parts[i]
   return t+' · '+esc(db.catalog[id].label)+' / '+esc(db.staff[v.workers[i]-1].label)
  })
+ const bill=db.receipts?.find(r=>r.visit===v.id)
  const a=activity(v)
- const next={pending:['confirmed','Xác nhận'],confirmed:['active','Bắt đầu'],active:['done','Hoàn tất']}[v.stage]
+ const next={pending:['confirmed','Xác nhận'],confirmed:['active','Bắt đầu'],active:['done','Thanh toán']}[v.stage]
  const button=(stage,title)=>`<button data-id="${v.id}" data-stage="${stage}">${title}</button>`
  return `<article><small>${a.seen===false?'● Mới · ':''}${shortDate(v.day)} · ${v.cancelled?states.cancel:states[v.stage]}</small><div class="row"><strong>${esc(v.customer)}</strong><a href="tel:${v.phone}">${v.phone}</a></div>${lines.join('<br>')}<p>${money(v.total)} · #${v.id.slice(0,8)}</p>
  ${a.reminded?'<small>✓ Đã nhắc Zalo · '+stamp(a.reminded)+'</small>':''}
- ${actions&&!a.archived&&next&&!v.cancelled?`<nav>${v.stage==='pending'||v.day<=today()?button(...next):''}${v.stage!=='active'?button('cancel','Hủy lịch'):''}</nav>`:''}${actions?visitTools(v):''}</article>`
+ ${actions&&!a.archived&&next&&!v.cancelled?`<nav>${v.stage==='pending'||v.day<=today()?button(...next):''}${v.stage!=='active'?button('cancel','Hủy lịch'):''}</nav>`:''}${actions&&bill?`<button data-pos="${bill.id}">Xem phiếu thu</button>`:''}${actions?visitTools(v):''}</article>`
 }
 function draw(){
  if(!db)return
@@ -126,11 +129,12 @@ function draw(){
  $('#stats').hidden=special
  for(const b of $('#queuesBar').children)b.setAttribute('aria-pressed',b.dataset.queue===queue)
  $('#scope').textContent=({all:'Giờ Việt Nam · Kiểm tra lịch mới mỗi 20 giây',new:'Lịch mới hoặc đổi giờ chưa xem · Mọi ngày',zalo:'Lịch sắp tới chưa nhắc · Mọi ngày',bin:'Khôi phục lịch đã hủy không đặt lại chỗ.'})[queue]
- $('#heading').textContent=['Lịch hẹn','Khách hàng','Đội ngũ','Danh mục dịch vụ','TeeHee Club'][tab]
- $('#tools').hidden=tab===0||tab===2
+ $('#heading').textContent=['Lịch hẹn','Khách hàng','Đội ngũ','Danh mục dịch vụ','TeeHee Club','Thu ngân'][tab]
+ $('#tools').hidden=tab===0||tab===2||tab===5
  $('#calendar').hidden=!$('#tools').hidden||special
  if(!$('#tools').hidden)return directory()
  const dates=rangeDays(day.value||today(),mode.value)
+ if(tab===5)return registerView(dates)
  const rows=db.visits.filter(v=>dates.includes(v.day)&&(!worker.value||tab!==0||v.workers.includes(+worker.value)))
  const valid=rows.filter(v=>!v.cancelled), done=valid.filter(v=>v.stage==='done')
  $('#stats').innerHTML=`<div>Lịch chưa hủy<strong>${valid.length}</strong></div><div>Khách<strong>${new Set(valid.map(v=>v.phone)).size}</strong></div><div>Doanh thu hoàn tất<strong>${money(done.reduce((a,v)=>a+v.total,0))}</strong></div>`
@@ -159,10 +163,12 @@ main.onsubmit=e=>{
 $('#list').onclick=e=>{
  const row=e.target.closest('[data-edit],[data-profile]')
  if(row)return row.dataset.edit!==undefined?editService(db.catalog[+row.dataset.edit]):profile(row.dataset.profile)
+ if(e.target.closest('[data-pos]'))return posAction(e.target.closest('[data-pos]').dataset.pos)
  const {id,stage,task}=e.target.dataset
  if(task)return runVisitTask(id,task)
  if(!stage)return
  const v=db.visits.find(v=>v.id===id)
+ if(stage==='done')return checkout(v)
  if(confirm(e.target.textContent+' · '+v.customer+' · '+clock(v.start_at)+'?'))request({op:'stage',id,stage,prior:v.stage,day:v.day,start:v.start_at})
 }
 $('#inside').onclick=e=>{
@@ -295,7 +301,9 @@ function editService(c){
  <div class="pair"><label>Giá (₫)<input type="number" name="price" required min="1000" max="10000000" step="1000" inputmode="numeric" value="${(c?.price||180)*1000}"></label>
  <label>Thời lượng (phút)<input type="number" required name="minutes" min="5" max="360" step="5" inputmode="numeric" value="${c?.minutes||45}"></label></div>
  <div class="quick">${[-10000,10000,50000].map(n=>`<button type="button" data-delta="${n}">${n>0?'+':''}${n.toLocaleString('vi-VN')} ₫</button>`).join('')}</div>
- <label>Ảnh dịch vụ · URL HTTPS<input type="url" name="photo" maxlength="258" ${!c||c.id>=52?'required':''} value="${esc(c?.photo||'')}" placeholder="${c&&c.id<52?'Để trống để dùng ảnh gốc':'https://…'}"></label>
+ <label class="uploadBox">Tải ảnh từ điện thoại<input id="uploadPhoto" type="file" accept="image/*"></label>
+ <small id="photoStatus">Tự cắt vuông và nén ảnh. Ảnh sẽ công khai khi bạn lưu dịch vụ.</small>
+ <label>Hoặc nhập URL HTTPS<input type="url" name="photo" maxlength="258" ${!c||c.id>=52?'required':''} value="${esc(c?.photo||'')}" placeholder="${c&&c.id<52?'Để trống để dùng ảnh gốc':'https://…'}"></label>
  <small>Lưu sẽ cập nhật menu công khai. Lịch đã đặt giữ nguyên giá và thời lượng.</small>
  <button class="primary">Lưu dịch vụ</button></form>`)
  const form=$('#edit'),f=form.elements
@@ -317,10 +325,7 @@ function editService(c){
   dirty=true
   f.price.value=Math.max(1000,Math.min(10000000,Number(f.price.value)+Number(e.target.dataset.delta)));preview()
  }
- form.onsubmit=e=>{
-  e.preventDefault()
-  request({op:'service',...Object.fromEntries(new FormData(form)),kind:f.kind.value,price:Number(f.price.value)/1000,id:c?.id,revision:c?.revision})
- }
+ bindPhotoEditor(form,c)
 }
 function profile(phone){
  const g=people().find(x=>x.phone===phone)
@@ -375,6 +380,7 @@ function profile(phone){
 }
 
 // Shared stroke icons for the compact mobile navigation.
+if(location.hash==='#cashier')tab=5
 if(location.hash==='#services')tab=3
 if(location.hash==='#members')tab=4
 const icons=[
@@ -382,7 +388,8 @@ const icons=[
  'M7 8a5 5 0 1 0 10 0a5 5 0 1 0 -10 0 M3 21Q4 14 12 14T21 21',
  'M3 7H21V21H3Z M8 7V3H16V7 M3 12H21 M12 11V14',
  'M3 3H10V10H3Z M14 3H21V10H14Z M3 14H10V21H3Z M14 14H21V21H14Z',
- 'M3 9L8 3H16L21 9L12 21Z M3 9H21 M12 3L9 9L12 21L15 9Z'
+ 'M3 9L8 3H16L21 9L12 21Z M3 9H21 M12 3L9 9L12 21L15 9Z',
+ 'M3 5H21V19H3Z M3 10H21 M7 15H10'
 ]
 tabs.forEach((b,i)=>{
  const svg=`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="black" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round"><path d="${icons[i]}"/></svg>`

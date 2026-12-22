@@ -1,0 +1,194 @@
+// Transfer details stay on the cashier's device. No QR rendering service.
+const accountKey='teehee-merchant-v1'
+function merchant(){
+ try{
+  const m=JSON.parse(localStorage.getItem(accountKey))
+  return m&&banks[m.bin]&&/^\d{6}$/.test(m.bin)&&/^\d{4,19}$/.test(m.account)?m:null
+ }catch{return null}
+}
+function vietQR(bin,account,amount,reference){
+ const field=(id,value)=>id+String(value.length).padStart(2,'0')+value
+ const receiver=field('00',bin)+field('01',account)
+ const provider=field('00','A000000727')+field('01',receiver)+field('02','QRIBFTTA')
+ const data='000201010212'+field('38',provider)+'5303704'+field('54',String(amount))+'5802VN'+field('62',field('08',reference))+'6304'
+ let crc=65535
+ for(const c of data){
+  crc^=c.charCodeAt(0)<<8
+  for(let i=0;i<8;i++)crc=((crc<<1)^((crc&32768)?0x1021:0))&65535
+ }
+ return data+crc.toString(16).padStart(4,'0').toUpperCase()
+}
+const receiptNo=id=>'TH'+id.replaceAll('-','').slice(0,12).toUpperCase()
+const localDay=t=>new Date(Date.parse(t)+25200000).toISOString().slice(0,10)
+const paymentName=method=>method==='cash'?'Tiền mặt':'Chuyển khoản'
+function registerView(dates){
+ const receipts=(db.receipts||[]).filter(r=>dates.includes(localDay(r.paid_at)))
+ const total=method=>money(receipts.filter(r=>!method||r.method===method).reduce((a,r)=>a+r.total,0))
+ $('#stats').innerHTML=[['Đã thu',total()],['Tiền mặt',total('cash')],['Chuyển khoản',total('transfer')]].map(([s,v])=>`<div>${s}<strong>${v}</strong></div>`).join('')
+ const waiting=db.visits.filter(v=>v.stage==='active'&&!v.cancelled)
+ const m=merchant()
+ $('#list').innerHTML=`<div class="counter"><button data-pos="walk" class="primary">＋ Bán tại quầy</button><button data-pos="bank">VietQR · ${m?esc(banks[m.bin])+' •'+m.account.slice(-4):'Cài đặt'}</button></div>
+ <div class="row"><h2>Chờ thu</h2><small>Tất cả ngày · ${waiting.length} lịch</small></div>
+ ${waiting.map(v=>`<button class="saleRow" data-pos="pay-${v.id}"><span>${esc(v.customer)}<small>${shortDate(v.day)} · ${clock(v.start_at)}</small></span><b>${money(v.total)} →</b></button>`).join('')||'<p>Chưa có lịch đang phục vụ.</p>'}
+ <div class="row"><h2>Sổ thu</h2><small>${receipts.length} phiếu · Theo ngày thu tiền</small></div>
+ ${receipts.map(r=>`<button class="saleRow" data-pos="${r.id}"><span>${esc(r.customer)}<small>${stamp(r.paid_at)} · ${paymentName(r.method)}</small></span><b>${money(r.total)} ›</b></button>`).join('')||'<article>Chưa có phiếu thu trong kỳ này.</article>'}`
+}
+function posAction(action){
+ if(action==='walk')return checkout()
+ if(action==='bank')return setupBank()
+ if(action.startsWith('pay-'))return checkout(db.visits.find(v=>v.id===action.slice(4)))
+ showReceipt(db.receipts.find(r=>r.id===action))
+}
+function setupBank(){
+ const m=merchant()
+ openSheet('Tài khoản nhận tiền',`<form id="bankForm">
+ <label>Ngân hàng<select name="bin" required><option value="">Chọn ngân hàng</option>${Object.entries(banks).sort((a,b)=>a[1].localeCompare(b[1])).map(([bin,label])=>`<option value="${bin}" ${bin===m?.bin?'selected':''}>${esc(label)} · ${bin}</option>`).join('')}</select></label>
+ <label>Số tài khoản<input name="account" inputmode="numeric" pattern="[0-9]{4,19}" maxlength="19" required value="${m?.account||''}"></label>
+ <label>Tên người nhận để đối chiếu<input name="recipient" required maxlength="70" value="${esc(m?.recipient||'')}"></label>
+ <small>Lưu riêng trên trình duyệt này. Khi quét lần đầu, đối chiếu ngân hàng, số tài khoản, tên và số tiền trong ứng dụng ngân hàng trước khi chuyển.</small>
+ <button class="primary">Lưu thông tin VietQR</button>${m?'<button type="button" id="removeBank">Xóa thông tin trên máy</button>':''}</form>`)
+ $('#bankForm').onsubmit=e=>{
+  e.preventDefault()
+  const info=Object.fromEntries(new FormData(e.target))
+  if(!info.recipient.trim())return
+  try{localStorage.setItem(accountKey,JSON.stringify(info));closeSheet();draw()}
+  catch{$('#notice').textContent='Không thể lưu trên trình duyệt này.'}
+ }
+ if(m)$('#removeBank').onclick=()=>{if(confirm('Xóa cấu hình VietQR trên thiết bị này?')){localStorage.removeItem(accountKey);closeSheet();draw()}}
+}
+const saleLines=lines=>lines.map(l=>`<div class="billLine"><span>${esc(l.label)}</span><b>${money(l.price)}</b></div>`).join('')
+function checkout(v){
+ const held=v&&db.rewards.some(r=>r.visit===v.id)
+ const receipt=crypto.randomUUID()
+ openSheet(v?'Thanh toán lịch hẹn':'Bán tại quầy',`<form id="sale">
+ ${v?`<div class="preview"><div><b>${esc(v.customer)} · ${v.phone}</b><small>${v.services.map(id=>esc(db.catalog[id].label)).join(' + ')}</small><strong>${money(v.total)}</strong><small>Giá đã chốt khi đặt lịch</small></div></div>`:`
+ <label>Số điện thoại · Tùy chọn<input name="phone" type="tel" maxlength="22" placeholder="Để trống nếu khách lẻ"></label>
+ <label>Tên khách<input name="customer" maxlength="80" minlength="2" placeholder="Khách lẻ"></label>`}
+ <label>Thêm dịch vụ<select id="salePick"><option value="">Chọn từ menu…</option>${db.catalog.map(c=>`<option value="${c.id}">${esc(c.label)} · ${money(c.price)}</option>`).join('')}</select></label>
+ <div id="extraLines"></div>
+ <button type="button" id="extra">＋ Thêm khoản phát sinh</button>
+ <label>Giảm thêm (₫)<input type="number" name="discount" value="0" min="0" step="1000" required inputmode="numeric"></label>
+ ${held?'<small>Lịch đã áp dụng voucher thành viên.</small>':'<label>Mã voucher<input name="voucher" maxlength="30" placeholder="TH-… hoặc TV-…"></label>'}
+ <label>Hình thức thu<select name="method"><option value="cash">Tiền mặt</option><option value="transfer">Chuyển khoản</option></select></label>
+ <small id="estimate"></small><button class="primary" id="quoteSale">Kiểm tra tổng tiền →</button></form><div id="payment"></div>`)
+ const form=$('#sale'),fields=form.elements,lines=$('#extraLines')
+ const items=()=>[...lines.children].map(row=>({label:row.children[0].value.trim(),price:Number(row.children[1].value)/1000}))
+ function estimate(){
+  const sum=(v?.total||0)+items().reduce((a,i)=>a+i.price,0)-fields.discount.value/1000
+  $('#estimate').textContent='Trước voucher bổ sung · '+money(sum)
+ }
+ function add(c){
+  if(lines.children.length>=30)return
+  const row=document.createElement('div')
+  row.className='saleItem'
+  row.innerHTML=`<input aria-label="Nội dung" placeholder="Tên khoản thu" required maxlength="80" value="${esc(c?.label||'')}"><input aria-label="Giá (đồng)" placeholder="Giá ₫" required type="number" inputmode="numeric" min="1000" step="1000" max="10000000" value="${c?c.price*1000:''}"><button type="button" aria-label="Bỏ dòng">×</button>`
+  row.lastChild.onclick=()=>{row.remove();estimate()}
+  lines.append(row);dirty=true;estimate()
+ }
+ $('#salePick').onchange=e=>{if(e.target.value)add(db.catalog[+e.target.value]);e.target.value=''}
+ $('#extra').onclick=()=>add()
+ if(!v)fields.phone.onchange=()=>{
+  const phone=normalizePhone(fields.phone.value)
+  const customer=db.customers.find(c=>c.phone===phone&&!c.archived)
+  fields.customer.value=customer?.label||''
+ }
+ form.oninput=estimate;estimate()
+ form.onsubmit=e=>{
+  e.preventDefault()
+  const p=Object.fromEntries(new FormData(form))
+  if(!v&&!lines.children.length)return $('#notice').textContent='Thêm ít nhất một dịch vụ hoặc khoản thu.'
+  $('#notice').textContent=''
+  request({...p,phone:normalizePhone(p.phone||''),op:'quote',receipt,visit:v?.id,revision:v&&activity(v).revision,discount:+p.discount/1000,lines:items()})
+ }
+}
+function showQuote(q,p){
+ $('#sale').hidden=true
+ const m=merchant(),transfer=p.method==='transfer'&&q.total>0
+ const ref=receiptNo(p.receipt)
+ $('#payment').innerHTML=`<div class="slip">${saleLines(q.lines)}
+ <div class="billLine"><span>Giảm thêm và voucher tại quầy</span><b>−${money(q.discount)}</b></div>
+ <div class="billLine"><strong>Cần thu</strong><strong>${money(q.total)}</strong></div></div>
+ ${transfer?(m?`<div class="qrPanel"><div id="payQR"></div><b>${esc(banks[m.bin])} · ${m.account}</b><br>${esc(m.recipient)}<br>${ref}</div>`:'<p>Chưa cấu hình VietQR. Có thể nhận chuyển khoản thủ công hoặc cài đặt trong tab Thu ngân.</p>'):''}
+ <p>${transfer?'Kiểm tra tiền đã vào tài khoản. VietQR không tự xác nhận giao dịch.':'Hình thức · '+paymentName(p.method)}</p>
+ <div class="counter"><button id="backSale">← Chỉnh sửa</button><button class="primary" id="settleSale">Xác nhận đã thu</button></div>`
+ if(transfer&&m){
+  const qr=qrcode(0,'M')
+  qr.addData(vietQR(m.bin,m.account,q.total*1000,ref),'Byte');qr.make()
+  $('#payQR').innerHTML=qr.createSvgTag({cellSize:5,margin:20,scalable:true})
+ }
+ sheet.scrollTop=0
+ $('#backSale').onclick=()=>{$('#payment').replaceChildren();$('#sale').hidden=false;$('#notice').textContent=''}
+ $('#settleSale').onclick=()=>{
+  if(confirm('Xác nhận đã nhận '+money(q.total)+' · '+paymentName(p.method)+'? Phiếu đã thu không thể sửa.'))request({...p,op:'settle',expected:q.total})
+ }
+}
+function showReceipt(r){
+ openSheet('Phiếu thu',`<div class="slip"><h2>TeeHee Studio</h2>
+ <small>${receiptNo(r.id)} · ${stamp(r.paid_at)}</small>
+ <p>${esc(r.customer)} · ${paymentName(r.method)}</p>${saleLines(r.lines)}
+ <div class="billLine"><span>Giảm tại quầy</span><b>−${money(r.discount)}</b></div>
+ <div class="billLine"><strong>Đã thu</strong><strong>${money(r.total)}</strong></div>
+ <small>${r.phone?'Tích lũy '+Math.floor(r.total/10)+' điểm · ':''}Cảm ơn bạn đã ghé TeeHee!</small></div>
+ <button class="primary" id="printBill">In / Lưu PDF</button>`)
+ $('#printBill').onclick=()=>window.print()
+}
+
+async function squarePhoto(file){
+ if(file.size>24*1024*1024)throw Error('Ảnh quá lớn. Chọn ảnh dưới 24 MB.')
+ const image=await createImageBitmap(file)
+ const edge=Math.min(image.width,image.height)
+ const canvas=document.createElement('canvas')
+ canvas.width=canvas.height=Math.min(edge,1080)
+ const ctx=canvas.getContext('2d')
+ ctx.fillStyle='#fff';ctx.fillRect(0,0,canvas.width,canvas.height)
+ ctx.drawImage(image,(image.width-edge)/2,(image.height-edge)/2,edge,edge,0,0,canvas.width,canvas.height)
+ image.close()
+ for(const quality of [.85,.74,.6,.45]){
+  const blob=await new Promise(resolve=>canvas.toBlob(resolve,'image/jpeg',quality))
+  if(blob&&blob.size<=512000)return blob
+ }
+ throw Error('Không thể nén ảnh. Vui lòng chọn ảnh khác.')
+}
+function bindPhotoEditor(form,c){
+ const f=form.elements,file=$('#uploadPhoto'),status=$('#photoStatus'),img=form.querySelector('img'),save=form.querySelector('.primary')
+ let photo,version=0
+ const original=f.photo.onchange
+ f.photo.onchange=()=>{
+  version++;photo=null;file.value='';save.disabled=false
+  f.photo.required=!c||c.id>=52
+  status.textContent='Đang dùng đường dẫn ảnh.';original()
+ }
+ file.onchange=async()=>{
+  if(!file.files[0])return
+  const current=++version
+  save.disabled=true;status.textContent='Đang nén ảnh…'
+  try{
+   const result=await squarePhoto(file.files[0])
+   if(current!==version||!form.isConnected)return
+   photo=result
+   f.photo.value='';f.photo.required=false
+   img.hidden=false;img.src=URL.createObjectURL(photo)
+   img.onload=()=>{if(img.src.startsWith('blob:'))URL.revokeObjectURL(img.src)}
+   status.textContent='Ảnh vuông · '+Math.ceil(result.size/1024)+' KB · Kiểm tra ảnh trước khi lưu.'
+  }catch(e){status.textContent=e.name==='Error'?e.message:'Không đọc được ảnh. Thử JPG hoặc PNG.';file.value=''}
+  finally{if(version===current)save.disabled=false}
+ }
+ form.onsubmit=async e=>{
+  e.preventDefault()
+  if(save.disabled)return
+  const data=Object.fromEntries(new FormData(form))
+  if(photo){
+   const sessionKey=key
+   form.inert=true;save.disabled=true;status.textContent='Đang tải ảnh lên…'
+   try{
+    const resp=await fetch(new URL('/functions/v1/service-photo',api),{method:'POST',headers:{'x-studio-key':sessionKey,'Content-Type':'image/jpeg'},body:photo,signal:AbortSignal.timeout(30000)})
+    if(!resp.ok)throw Error()
+    const {url}=await resp.json()
+    if(!form.isConnected||key!==sessionKey)return
+    data.photo=f.photo.value=url;photo=null;status.textContent='Đã tải ảnh lên.'
+   }catch{status.textContent='Tải ảnh thất bại. Vui lòng thử lại.';return}
+   finally{form.inert=false;save.disabled=false}
+  }
+  request({op:'service',...data,kind:f.kind.value,price:Number(f.price.value)/1000,id:c?.id,revision:c?.revision})
+ }
+}

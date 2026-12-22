@@ -1,0 +1,54 @@
+#tabs{grid-template-columns:repeat(6,minmax(0,1fr))}
+#tabs button{display:flex;align-items:center;justify-content:center;gap:8px}
+#tabs button:before{content:'';width:19px;height:19px;background:currentColor;mask:var(--icon) center/contain no-repeat;-webkit-mask:var(--icon) center/contain no-repeat}
+#sheet .uploadBox{padding:14px;border:1px dashed #b68080;border-radius:14px;background:#faeee7}
+#uploadPhoto::file-selector-button{background:#76223e;color:white;border:none;border-radius:10px;padding:10px}
+#sheet #uploadPhoto{background:none;border:0;padding:0;font-size:14px}
+.counter,.billLine,.saleRow,.saleItem{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:10px 0}
+.counter button{flex:1;min-height:50px}
+.saleRow{width:100%;text-align:left;border-radius:16px;padding:16px}
+.saleRow span{min-width:0;overflow-wrap:anywhere}
+.saleRow b,.billLine b{flex:none}
+.saleRow small,.preview small{display:block;margin-top:5px}
+.saleRow:hover small{color:inherit}
+.saleItem{display:grid;grid-template-columns:1.4fr 1fr 38px;gap:6px}
+#sheet .saleItem input{margin:0;padding:10px 7px}
+#extraLines:empty{display:none}
+#sheet .saleItem button{font-size:20px;padding:5px}
+.slip{background:white;border:1px solid var(--line);padding:16px;border-radius:18px;margin:10px 0 18px}
+.billLine{border-top:1px dashed #e7d9d1;padding-top:12px;font-size:14px}
+.billLine strong{color:var(--wine);font-size:21px}
+.qrPanel{text-align:center;background:white;padding:12px;border-radius:18px}
+#payQR svg{display:block;width:min(100%,275px);margin:auto}
+#quoteSale,#settleSale,#printBill{width:100%;min-height:50px}
+#list [data-stage=done]{background:var(--wine);color:white}
+#sheet:has(#sale) #notice{bottom:0}
+@media(min-width:980px){
+ body:has(main:not([hidden])){padding-left:225px;max-width:1330px}
+ #tabs{position:fixed;top:0;bottom:0;left:0;width:208px;padding:34px 16px;background:#431d30;display:flex;flex-direction:column;align-items:stretch;margin:0;gap:8px}
+ #tabs:before{content:'TeeHee';font:36px Georgia;color:#fff2de;padding:0 12px 30px}
+ #tabs button{color:#f2d9d4;justify-content:flex-start;padding:15px;gap:12px}
+ #tabs button[aria-pressed=true],#tabs button:not([aria-pressed=true]):hover{background:#fff3e8;color:#591930}
+ #alerts:has(#inbox:not([hidden])){top:0}
+ #list:has(.saleRow) .saleRow{font-size:16px}
+}
+@media(max-width:979px){
+ #tabs button{flex-direction:column;gap:4px}
+ #tabs button:before{margin:0}
+}
+@media(max-width:640px){
+ #tabs button{font-size:clamp(9px,2.5vw,12px);white-space:normal;line-height:1.2}
+ #stats strong{overflow-wrap:anywhere}
+ #sheet .saleItem input{font-size:16px}
+}
+@media print{
+ body:has(#printBill){padding:0;background:white}
+ body:has(#printBill)>:not(dialog),.sheetHead,#printBill,#notice{display:none!important}
+ #sheet[open]{position:static;margin:0;max-height:none;width:100%;box-shadow:none;background:white;overflow:visible}
+ #sheet::backdrop{background:white}
+ .slip{border:none;padding:0}
+}
+@media print{
+ .slip .billLine{break-inside:avoid;page-break-inside:avoid}
+ .slip h2{break-after:avoid;page-break-after:avoid}
+}

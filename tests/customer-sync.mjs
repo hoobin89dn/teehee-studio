@@ -16,7 +16,7 @@ async function start(width){
    await route.fulfill({json:result.rows[0].data})
   }catch(e){errors.push(e.message);await route.fulfill({status:400,json:{message:e.message}})}
  })
- await page.goto((process.argv[2]||'http://localhost:8857/')+'admin.html?v=37')
+ await page.goto((process.argv[2]||'http://localhost:8857/')+'admin.html?v=40')
  await page.click('#alternate');await page.fill('#key','test');await page.click('#login .primary')
  await page.click('#tabs button:nth-child(2)')
  return page
@@ -47,6 +47,7 @@ await db.exec("reset role; update teehee.visits set day=(now() at time zone 'Asi
 await sync(b)
 await b.click('#tabs button:first-child')
 for(const stage of ['confirmed','active','done'])await b.click('[data-stage='+stage+']')
+await b.click('#quoteSale');await b.click('#settleSale');await b.waitForSelector('#printBill');await b.click('#dismiss')
 await b.waitForSelector('#list small:text("Hoàn tất")')
 await sync(a);await a.click('#tabs button:nth-child(5)');await a.waitForSelector(profile)
 assert.match(await a.innerText(profile),/18 điểm/)
