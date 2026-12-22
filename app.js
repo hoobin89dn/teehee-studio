@@ -14,15 +14,32 @@ function nailMenu(root, items, render) {
   const buttons = [...root.querySelectorAll('button[data-filter]')];
   const apply = (filter) => {
     buttons.forEach(b => b.setAttribute('aria-pressed', String(b.dataset.filter === filter)));
-    render(filter === 'all' ? items : items.filter(item => item.tag === filter));
+    render(filter === 'saved' ? items.filter(i=>saved.has(i.id)) : filter === 'all' ? items : items.filter(item => item.tag === filter));
   };
   buttons.forEach(b => b.addEventListener('click', () => apply(b.dataset.filter)));
   apply('all');
 }
+let saved=new Set();
+try {saved=new Set(JSON.parse(localStorage.getItem('teehee-favs')||'[]'))} catch {}
 function cards(root,data){
+ if(root.id==='grid'){
+  root.innerHTML=data.map(i=>`<article>
+   <button class="card" data-id="${i.id}"><span class="pic"><img src="look${i.id}.jpg" alt="${i.desc}"><i>↗</i></span><h3>${i.name}</h3><span class="meta">${meta(i)}</span></button>
+   <button class="heart" aria-label="Yêu thích ${i.name}" aria-pressed="${saved.has(i.id)}" data-heart="${i.id}"><svg viewBox="0 0 24 24"><path d="M12 21S2 15 2 8.5C2 3 9 1 12 6C15 1 22 3 22 8.5C22 15 12 21 12 21Z"/></svg></button>
+  </article>`).join('')||'<p>Chạm vào trái tim để lưu mẫu bạn thích trên thiết bị này.</p>';
+  return;
+ }
  root.innerHTML=data.map(i=>`<button class="card" data-id="${i.id}"><span class="pic"><img src="${i.src}" alt="${i.desc}"><i>↗</i></span><h3>${i.name}</h3><span class="meta">${meta(i)}</span></button>`).join('');
 }
 nailMenu($('#filters'),items.slice(0,6),data=>cards($('#grid'),data));
+$('#grid').onclick=e=>{
+ const btn=e.target.closest('[data-heart]');if(!btn)return;
+ const id=Number(btn.dataset.heart);
+ if(saved.has(id))saved.delete(id);else saved.add(id);
+ btn.setAttribute('aria-pressed',saved.has(id));
+ try{localStorage.setItem('teehee-favs',JSON.stringify([...saved]))}catch{}
+ const favorites=$('[data-filter="saved"]');if(favorites.getAttribute('aria-pressed')==='true')favorites.click();
+};
 cards($('#treatments'),items.slice(6));
 $('#list').innerHTML=items.map(i=>`<button class="price" data-id="${i.id}">${i.name}<span>${i.price}</span> ↗</button>`).join('');
 const slides=[
@@ -43,9 +60,38 @@ function show(n){
  if(!matchMedia('(prefers-reduced-motion: reduce)').matches)$('#copy').animate([{opacity:.4},{opacity:1}],320);
 }
 document.querySelectorAll('#slides button').forEach((el,i)=>el.onclick=()=>show(i));
-$('.control button').onclick=()=>show(current-1);
+$('#prev').onclick=()=>show(current-1);
 $('.control button:last-child').onclick=()=>show(current+1);
 show(0);
+const film=$('#film'),pause=$('#pause');
+function filmState(){
+ pause.textContent=film.paused?'▷':'Ⅱ';
+ pause.setAttribute('aria-label',film.paused?'Phát video':'Tạm dừng video');
+}
+film.onplaying=()=>{film.classList.add('playing');filmState()};
+film.onpause=filmState;
+pause.onclick=()=>{if(film.paused)film.play().catch(()=>pause.hidden=true);else film.pause()};
+if(!matchMedia('(prefers-reduced-motion: reduce)').matches&&!navigator.connection?.saveData){
+ film.src='teehee.mp4';pause.hidden=false;pause.onclick();
+}
+let resumeFilm=false;
+function filmVisibility(){
+ const visible=!current&&$('.hero').getBoundingClientRect().bottom>0&&!document.hidden;
+ if(!visible&&!film.paused){resumeFilm=true;film.pause()}
+ if(visible&&resumeFilm){resumeFilm=false;film.play().catch(filmState)}
+}
+new IntersectionObserver(filmVisibility).observe($('.hero'));
+document.addEventListener('visibilitychange',filmVisibility);
+$('.hero').addEventListener('click',filmVisibility);
+const sections=[...document.querySelectorAll('main section')];
+const observe=new IntersectionObserver(entries=>entries.forEach(e=>{
+ if(e.isIntersecting){
+  e.target.classList.add('seen');
+  const hash='#'+(e.target.id||'home');
+  document.querySelectorAll('.dock a').forEach(a=>a.classList.toggle('active',a.hash===hash));
+ }
+}),{rootMargin:'0px 0px -12% 0px'});
+sections.forEach(s=>observe.observe(s));
 const nav=$('nav'),hamb=$('#hamb');
 function menu(open){nav.classList.toggle('open',open);hamb.setAttribute('aria-expanded',open)}
 hamb.onclick=()=>menu(!nav.classList.contains('open'));
