@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="vi"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>TeeHee Studio — Nails, Spa & Gội đầu dưỡng sinh</title>
+<link rel="stylesheet" href="style.css">
+<body id="home">
+<header><a class="logo" href="#home">TeeHee<small>STUDIO</small></a>
+<nav><a href="#home">Trang chủ</a><a href="#nails">Mẫu nail</a><a href="#studio">Thử nail AI</a><a href="#care">Spa & Gội đầu</a><a href="#prices">Bảng giá</a></nav>
+<button class="cta" data-book><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M3 10h18M8 3v4M16 3v4"/></svg>Đặt lịch</button><button id="hamb" aria-label="Menu" aria-expanded="false">☰</button></header>
+<main>
+<section class="hero">
+<img id="cover" src="hero.jpg" alt="Móng tay đỏ rượu trên nền lụa">
+<div id="copy"><div class="label">NAILS & BEAUTY SPA</div>
+<h1>Đẹp từng nét,<br><em>dịu từng phút.</em></h1>
+<p>Từ bộ nail mang dấu ấn riêng đến phút thư giãn<br class="wide"> cùng spa và gội đầu dưỡng sinh tại TeeHee.</p>
+<a class="cta" id="explore" href="#nails">Khám phá mẫu nail <span>↗</span></a></div>
+<div id="slides" aria-label="Dịch vụ nổi bật"><button aria-label="Nail"></button><button aria-label="Spa"></button><button aria-label="Gội đầu"></button></div>
+<div class="control"><button aria-label="Ảnh trước">←</button><button aria-label="Ảnh tiếp">→</button></div>
+</section>
+<section id="nails" class="pad">
+<div class="row"><h2>Bộ sưu tập <em>nail</em></h2>
+<div id="filters"><button data-filter="all">Tất cả</button><button data-filter="basic">Sơn gel</button><button data-filter="shine">Hiệu ứng</button><button data-filter="art">Nail art</button></div></div>
+<div id="grid"></div></section>
+<section class="pad" id="studio">
+<div class="stage"><canvas width="900" height="900" aria-label="Ảnh thử nail. Chạm để đặt móng, kéo để di chuyển."></canvas><button id="reset">↺ Ảnh mẫu</button></div>
+<div class="tools"><div class="label">TEEHEE TRY-ON</div><h2>Thử nail <em>trên tay bạn</em></h2>
+<p>Chụp mu bàn tay, xòe nhẹ năm ngón dưới ánh sáng đều. AI tìm đầu ngón ngay trên thiết bị, ảnh không tải lên máy chủ.</p>
+<input type="file" id="upload" accept="image/*" hidden><button class="cta" id="openFile">＋ Chọn ảnh bàn tay</button>
+<p id="msg" role="status"></p>
+<div id="swatches"></div><strong id="picked"></strong>
+<details><summary>Chỉnh từng móng</summary>
+<label>Ngón tay<select id="finger"><option>Cái</option><option>Trỏ</option><option>Giữa</option><option>Áp út</option><option>Út</option></select></label>
+<label>Kích thước<input id="size" type="range" min="0.6" max="25" step=".1"></label>
+<label>Góc xoay<input id="angle" type="range" min="-180" max="180"></label>
+<button id="undo">Khôi phục vị trí ban đầu</button></details>
+<div class="actions"><button id="save">Tải ảnh ↓</button><button class="cta" id="reserve">Đặt mẫu này ↗</button></div>
+</div></section>
+<section class="pad" id="care"><h2>Spa & <em>gội đầu</em></h2><div id="treatments"></div></section>
+<section id="prices" class="pad"><h2>Bảng <em>giá</em></h2><div id="list"></div></section>
+</main>
+<footer><a class="logo" href="#home">TeeHee<small>STUDIO</small></a>Hằng ngày · 09:00 – 20:00<button data-book class="cta">Đặt lịch ↗</button></footer>
+<dialog aria-labelledby="title"><button id="close" aria-label="Đóng">×</button><img id="photo" alt=""><div class="inner"><h2 id="title"></h2><p id="desc"></p><button id="tryNow">Thử trên tay mình ↗</button><button id="choose" class="cta">Đặt lịch với dịch vụ này ↗</button>
+<form hidden><label>Dịch vụ<select id="service"></select></label><label>Ngày hẹn<input id="day" type="date" required></label><label>Giờ hẹn<select id="hour" required></select></label><p id="total"></p><p>Bản trải nghiệm chỉ lưu lịch trên thiết bị này. TeeHee chưa nhận lịch hẹn.</p><button class="cta">Lưu lịch mẫu</button></form></div></dialog>
+<script src="app.js"></script><script src="studio.js"></script></body></html>
