@@ -28,7 +28,7 @@ function logout(){
  for(const id of ['list','stats','worker','msg'])$('#'+id).replaceChildren()
  find.value='';sheet.inert=main.inert=login.inert=false
 }
-async function request(p={op:'read'}){
+async function request(p={op:'read'},background=false){
  const current=++seq
  sheet.inert=main.inert=login.inert=true;$('#msg').textContent='Đang đồng bộ…'
  try{
@@ -39,21 +39,25 @@ async function request(p={op:'read'}){
    if(value.code==='42501'){logout();$('#msg').textContent='Khóa không đúng.';return}
    throw Error(value.message)
   }
-  db=value
+  db=value;syncPending=false
   displayAlerts(Object.values(db.activity||{}).filter(a=>!a.seen&&!a.archived).map(a=>a.revision))
   if(['reminded','unmark'].includes(p.op))closeSheet()
   login.hidden=true;main.hidden=$('#exit').hidden=false
-  if(!session){clearTimeout(timer);timer=setTimeout(logout,15*60000)}
+  if(!session&&!background){clearTimeout(timer);timer=setTimeout(logout,15*60000)}
   const w=worker.value
   worker.innerHTML='<option value="">Tất cả nhân viên</option>'+db.staff.map(s=>`<option value="${s.id}">${esc(s.label)}</option>`).join('')
   worker.value=w
+  if(p.op.startsWith('customer_')){
+   closeSheet()
+   if(p.op!=='customer_delete'){filter='all';find.value=p.phone}
+  }
   if(p.op==='service'&&!('id' in p)){filter='all';find.value='';sort.value='latest'}
   draw();$('#msg').textContent=p.op==='read'?'':'Đã lưu'
   if(p.op==='service')closeSheet()
   if(p.op!=='read')setTimeout(()=>{if($('#msg').textContent==='Đã lưu')$('#msg').textContent=''},2500)
   if(p.op==='note'||p.op==='reward'){profile(p.phone);$('#notice').textContent=p.op==='note'?'Đã lưu ghi chú':'Đã đổi điểm. Voucher mới ở đầu danh sách.'}
  }catch(e){
-  if(seq===current)$(sheet.open?'#notice':'#msg').textContent=({changed:'Có thay đổi từ nơi khác. Đóng và làm mới trước khi sửa.',service_invalid:'Kiểm tra tên, đường dẫn ảnh HTTPS và thời lượng chia hết cho 5.',points_changed:'Số dư đã thay đổi. Hãy làm mới.',shift:'Ca không hợp lệ hoặc vướng lịch đã đặt.',stale:'Lịch đã thay đổi. Hãy làm mới.',photo:'Kiểm tra tên và URL ảnh HTTPS.'})[e.message]||'Không thể đồng bộ. Hãy làm mới để kiểm tra.'
+  if(seq===current)$(sheet.open?'#notice':'#msg').textContent=({customer_exists:'Số điện thoại đã có hồ sơ. Hãy tìm theo số này.',customer_archived:'Khách đang ở mục Đã xóa. Hãy khôi phục hồ sơ cũ.',invalid_customer:'Kiểm tra họ tên và số điện thoại.',changed:'Có thay đổi từ nơi khác. Đóng và làm mới trước khi sửa.',service_invalid:'Kiểm tra tên, đường dẫn ảnh HTTPS và thời lượng chia hết cho 5.',points_changed:'Số dư đã thay đổi. Hãy làm mới.',shift:'Ca không hợp lệ hoặc vướng lịch đã đặt.',stale:'Lịch đã thay đổi. Hãy làm mới.',photo:'Kiểm tra tên và URL ảnh HTTPS.'})[e.message]||'Không thể đồng bộ. Hãy làm mới để kiểm tra.'
  }finally{if(seq===current)sheet.inert=main.inert=login.inert=false}
 }
 const username=$('#username'),alternate=$('#alternate')
@@ -93,7 +97,7 @@ $('#exit').onclick=logout
 $('#sync').onclick=()=>request()
 window.addEventListener('pagehide',logout)
 const tabs=[...$('#tabs').children]
-tabs.forEach((b,i)=>b.onclick=()=>{tab=i;queue='all';filter='all';find.value='';sort.replaceChildren();draw();window.scrollTo(0,0)})
+tabs.forEach((b,i)=>b.onclick=()=>{tab=i;queue='all';filter='all';find.value='';sort.replaceChildren();draw();window.scrollTo(0,0);if(tab===1||tab===4)pollAlerts()})
 day.onchange=mode.onchange=worker.onchange=find.oninput=draw
 function appointment(v,actions){
  let pos=v.start_at
@@ -177,8 +181,10 @@ const norm=s=>String(s).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/
 const thumb=c=>c.photo||(c.id>=52?'':c.id<46?'look'+c.id+'.jpg':(c.id-40)+'.jpg')
 const shortDate=d=>d.split('-').reverse().join('/')
 let filter='all'
+let syncPending=false
 function closeSheet(){
  sheet.close();inside.replaceChildren();$('#notice').textContent='';$('#sheetTitle').textContent=''
+ if(syncPending)queueMicrotask(()=>{if(db&&!sheet.open&&!main.inert)pollAlerts()})
 }
 let dirty=false
 inside.addEventListener('input',()=>{dirty=true})
@@ -197,46 +203,81 @@ $('#filters').onclick=e=>{
  if(e.target.dataset.filter){filter=e.target.dataset.filter;draw()}
 }
 function people(){
- const groups=new Map()
+ const groups=new Map((db.customers||[]).map(c=>[c.phone,{...c,history:[]}]))
  for(const v of db.visits){
   if(!groups.has(v.phone))groups.set(v.phone,{phone:v.phone,history:[]})
   groups.get(v.phone).history.unshift(v)
  }
  for(const m of db.members)Object.assign(groups.get(m.phone),m)
  for(const g of groups.values()){
-  g.name=g.history[0].customer
+  g.name=g.label||g.history[0]?.customer||g.phone
   g.rank=g.earned!=null?tier(g.earned)[0]:'Chưa có thẻ'
  }
  return [...groups.values()]
 }
 function directory(){
  const services=tab===3
- const all=services?db.catalog:people().filter(g=>tab!==4||g.earned!=null)
- $('#create').hidden=!services
+ const records=services?db.catalog:people().filter(g=>tab!==4||g.earned!=null)
+ const all=services?records:records.filter(r=>!r.archived)
+ $('#create').hidden=tab===4
+ $('#create').textContent=services?'＋ Thêm dịch vụ':'＋ Thêm khách'
  find.placeholder=services?'Tìm tên dịch vụ…':'Tên hoặc số điện thoại…'
  const ordering=services?{default:'Danh mục',latest:'Mới thêm',cheap:'Giá tăng',high:'Giá giảm',minutes:'Thời lượng'}:{default:'Lịch gần nhất',spent:'Chi tiêu',balance:'Điểm cao',name:'Tên A–Z'}
  if(!sort.length)for(const [k,v] of Object.entries(ordering))sort.add(new Option(v,k))
- const options=services?{all:'Tất cả',...kinds}:{all:'Tất cả',ready:'Đủ đổi quà',Bạc:'Bạc',Vàng:'Vàng','Kim cương':'Kim cương',...(tab===1?{guest:'Chưa có thẻ'}:{})}
- const match=(r,f)=>f==='all'||(services?r.kind===f:f==='ready'?r.balance>=100:f==='guest'?r.earned==null:r.rank===f)
- $('#filters').innerHTML=Object.entries(options).map(([k,v])=>`<button data-filter="${k}" aria-pressed="${filter===k}">${v} · ${all.filter(r=>match(r,k)).length}</button>`).join('')
- const term=norm(find.value)
- const rows=all.filter(r=>match(r,filter)&&(services?norm(r.label).includes(term):r.history.some(v=>norm(v.customer+v.phone).includes(term))))
- const orders={latest:(a,b)=>b.id-a.id,cheap:(a,b)=>a.price-b.price,high:(a,b)=>b.price-a.price,minutes:(a,b)=>a.minutes-b.minutes,name:(a,b)=>a.name.localeCompare(b.name,'vi'),default:services?(a,b)=>a.id-b.id:(a,b)=>b.history[0].day.localeCompare(a.history[0].day)}
+ const options=services?{all:'Tất cả',...kinds}:{all:'Tất cả',ready:'Đủ đổi quà',Bạc:'Bạc',Vàng:'Vàng','Kim cương':'Kim cương',...(tab===1?{guest:'Chưa có thẻ',trash:'Đã xóa'}:{})}
+ const match=(r,f)=>f==='trash'?!!r.archived:!r.archived&&(f==='all'||(services?r.kind===f:f==='ready'?r.balance>=100:f==='guest'?r.earned==null:r.rank===f))
+ $('#filters').innerHTML=Object.entries(options).map(([k,v])=>`<button data-filter="${k}" aria-pressed="${filter===k}">${v} · ${records.filter(r=>match(r,k)).length}</button>`).join('')
+ const term=norm(!services&&/^\s*(?:\+84|0)/.test(find.value)?normalizePhone(find.value):find.value)
+ const rows=records.filter(r=>match(r,filter)&&(services?norm(r.label).includes(term):norm(r.name+r.phone).includes(term)||r.history.some(v=>norm(v.customer+v.phone).includes(term))))
+ const orders={latest:(a,b)=>b.id-a.id,cheap:(a,b)=>a.price-b.price,high:(a,b)=>b.price-a.price,minutes:(a,b)=>a.minutes-b.minutes,name:(a,b)=>a.name.localeCompare(b.name,'vi'),default:services?(a,b)=>a.id-b.id:(a,b)=>(b.history[0]?.day||'').localeCompare(a.history[0]?.day||'')}
  rows.sort(orders[sort.value]||((a,b)=>(b[sort.value]||0)-(a[sort.value]||0)))
  const stats=services?[[all.length,'Dịch vụ'],[money(Math.min(...all.map(c=>c.price))),'Giá từ'],[money(Math.max(...all.map(c=>c.price))),'Cao nhất']]:
  [[all.length,tab===4?'Thành viên':'Khách hàng'],[all.filter(g=>g.balance>=100).length,'Đủ đổi quà'],[all.reduce((n,g)=>n+(g.balance||0),0).toLocaleString('vi-VN'),'Điểm còn lại']]
  $('#stats').innerHTML=stats.map(([v,label])=>`<div>${label}<strong>${v}</strong></div>`).join('')
  $('#count').textContent=rows.length+' '+(services?'dịch vụ':'hồ sơ')+' · '+(services?'Chọn để chỉnh sửa':'Chọn để xem chi tiết')
  $('#list').innerHTML='<div class="directory">'+rows.map(services?serviceRow:personRow).join('')+'</div>'+
- (rows.length?'':`<article>${!all.length?'Chưa có dữ liệu. Thẻ được tạo sau lịch hoàn tất đầu tiên.':'Không có kết quả. Thử đổi bộ lọc hoặc từ khóa.'}</article>`)
+ (rows.length?'':`<article>${filter==='trash'?'Thùng rác khách hàng trống.':!all.length?(tab===1?'Chưa có khách. Chọn Thêm khách để tạo hồ sơ.':'Thẻ được tạo sau lịch hoàn tất đầu tiên.'):'Không có kết quả. Thử đổi bộ lọc hoặc từ khóa.'}</article>`)
 }
 function serviceRow(c){
  return `<button class="entry" data-edit="${c.id}"><img loading="lazy" referrerpolicy="no-referrer" alt="" src="${esc(thumb(c))}"><span><b>${esc(c.label)}</b><small>${tags[c.tag||defaults[c.id]]||kinds[c.kind]} · ${c.minutes} phút</small></span><em>${money(c.price)}</em><span aria-hidden="true">›</span></button>`
 }
 function personRow(g){
- return `<button class="entry" data-profile="${g.phone}"><span class="avatar">${esc(g.name.trim().split(/\s+/).pop().slice(0,1).toUpperCase())}</span><span><b>${esc(g.name)}</b><small>${g.phone}</small><small>${g.history.length} lịch · ${money(g.spent||0)}</small></span><em>${g.rank}<small>${g.balance==null?'':g.balance+' điểm'}</small></em><span>›</span></button>`
+ return `<button class="entry" data-profile="${g.phone}"><span class="avatar">${esc(g.name.trim().split(/\s+/).pop().slice(0,1).toUpperCase())}</span><span><b>${esc(g.name)}</b><small>${g.phone}</small><small>${g.history.length} lịch · ${money(g.spent||0)}</small></span><em>${g.archived?'Đã xóa':g.rank}<small>${g.balance==null?'':g.balance+' điểm'}</small></em><span>›</span></button>`
 }
-$('#create').onclick=()=>editService()
+$('#create').onclick=()=>tab===1?addCustomer():editService()
+function normalizePhone(value){
+ return value.trim().replace(/[\s().-]/g,'').replace(/^\+84/,'0')
+}
+function addCustomer(){
+ openSheet('Thêm khách hàng',`<form id="newCustomer">
+ <label>Họ tên<input name="customer" required minlength="2" maxlength="80" autocomplete="off" placeholder="Tên khách hàng"></label>
+ <label>Số điện thoại<input name="tel" type="tel" required maxlength="22" autocomplete="off" placeholder="09… hoặc +84…"></label>
+ <label>Ghi chú nội bộ (tùy chọn)<textarea name="note" rows="3" maxlength="600"></textarea></label>
+ <small>Hồ sơ sẽ tự liên kết với lịch đặt cùng số điện thoại. Sau buổi đầu hoàn tất, khách sẽ có thẻ thành viên.</small>
+ <button class="primary">Lưu khách hàng</button></form>`)
+ const form=$('#newCustomer'),f=form.elements
+ form.oninput=()=>{$('#notice').textContent=''}
+ form.onsubmit=e=>{
+  e.preventDefault()
+  const phone=normalizePhone(f.tel.value),label=f.customer.value.trim()
+  if(!/^0[0-9]{9}$/.test(phone)||label.length<2){
+   $('#notice').textContent='Nhập tên từ 2 ký tự và số điện thoại Việt Nam hợp lệ.'
+   return
+  }
+  const existing=people().find(g=>g.phone===phone)
+  if(existing){
+   if(confirm((existing.archived?'Khách đã xóa. Mở để khôi phục':'Số này đã có hồ sơ. Mở hồ sơ cũ')+'?'))profile(phone)
+   return
+  }
+  request({op:'customer_add',phone,label,note:f.note.value.trim()})
+ }
+}
+function changeCustomer(g){
+ if(dirty){$('#notice').textContent='Hãy lưu ghi chú trước khi xóa.';return}
+ const question=g.archived?'Khôi phục hồ sơ '+g.name+'?':
+  'Xóa '+g.name+' · '+g.phone+' khỏi danh sách khách và thành viên? Lịch hẹn vẫn giữ nguyên. Điểm, thẻ, voucher và ghi chú được bảo toàn. Hồ sơ sẽ hiện lại khi có lịch mới hoặc hoàn tất lịch.'
+ if(confirm(question))request({op:g.archived?'customer_restore':'customer_delete',phone:g.phone,revision:g.revision})
+}
 function editService(c){
  const kind=c?.kind||(filter==='all'?'nail':filter)
  const options=(set,key)=>Object.entries(set).map(([k,v])=>`<option value="${k}" ${k===key?'selected':''}>${v}</option>`).join('')
@@ -277,6 +318,11 @@ function editService(c){
 }
 function profile(phone){
  const g=people().find(x=>x.phone===phone)
+ if(g.archived){
+  openSheet(g.name,`<p>${phone} · Đã xóa ${stamp(g.archived)}</p><p>${g.history.length} lịch · ${g.balance||0} điểm</p><button class="primary" id="restoreCustomer">Khôi phục hồ sơ</button>`)
+  $('#restoreCustomer').onclick=()=>changeCustomer(g)
+  return
+ }
  const note=db.notes.find(n=>n.phone===phone)
  const copy=code=>`<button class="club-code" data-copy="${code}">${code} · Sao chép</button>`
  const rewards=db.rewards.filter(r=>r.phone===phone)
@@ -290,7 +336,9 @@ function profile(phone){
  }).join('')}`
  openSheet(g.name,`<div class="row"><a href="tel:${phone}">Gọi ${phone}</a><b>${money(g.spent||0)} đã chi</b></div>${perks}
  <form id="memo"><label>Ghi chú nội bộ<textarea rows="3" maxlength="600" placeholder="Màu yêu thích, yêu cầu khi đặt lịch…">${esc(note?.note||'')}</textarea></label><button>Lưu ghi chú</button></form>
+ <button id="deleteCustomer">Xóa khách hàng</button>
  <h2>Lịch sử · ${g.history.length} lịch</h2>${g.history.map(v=>appointment(v,false)).join('')}`)
+ $('#deleteCustomer').onclick=()=>changeCustomer(g)
  $('#memo').onsubmit=e=>{
   e.preventDefault()
   request({op:'note',phone,note:$('#memo textarea').value,revision:note?.revision})
@@ -399,12 +447,18 @@ async function pollAlerts(){
  const current=seq
  polling=true
  try{
-  const r=await fetch(api+'admin',{method:'POST',headers:{apikey:publishable,'Content-Type':'application/json'},body:JSON.stringify({k:key,p:{op:'alerts'}}),signal:AbortSignal.timeout(12000)})
+  const r=await fetch(api+'admin',{method:'POST',headers:{apikey:publishable,'Content-Type':'application/json'},body:JSON.stringify({k:key,p:{op:'sync'}}),signal:AbortSignal.timeout(12000)})
   const data=await r.json()
   if(current!==seq)return
   if(data?.code==='42501'){logout();return}
-  if(!r.ok||!Array.isArray(data))throw Error()
-  displayAlerts(data)
+  if(!r.ok||!Array.isArray(data.alerts))throw Error()
+  displayAlerts(data.alerts)
+  syncPending=db.version!==data.version
+  if(syncPending){
+   if(sheet.open){$('#notice').textContent='Dữ liệu vừa thay đổi trên máy khác. Đóng để cập nhật.'}
+   else if(tab!==2)await request({op:'read'},true)
+   else $('#offline').textContent='Có thay đổi mới. Làm mới sau khi lưu ca.'
+  }
  }catch{if(current===seq)$('#offline').textContent='Chưa kiểm tra được lịch mới. Đang thử lại…'}
  finally{polling=false}
 }

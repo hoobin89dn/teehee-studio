@@ -100,3 +100,6 @@ body:has(#sheet[open]){overflow:hidden}
 #draft{line-height:1.5}
 #list article nav button{font-size:14px}
 @media(max-width:640px){#alerts:has(#inbox:not([hidden])){top:0}#queuesBar{gap:4px}#queuesBar button{font-size:clamp(11px,3.2vw,13px);padding-inline:3px}}
+#deleteCustomer{color:#982d36;border-color:#f3d6d0;background:#fff0ec}
+#newCustomer .primary,#restoreCustomer{width:100%;min-height:48px}
+#sheet:has(#newCustomer) #notice{bottom:0}

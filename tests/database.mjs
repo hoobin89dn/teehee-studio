@@ -1,11 +1,5 @@
-import {PGlite} from '@electric-sql/pglite'
-import {readFileSync} from 'node:fs'
 import assert from 'node:assert/strict'
-import {pgcrypto} from '@electric-sql/pglite/contrib/pgcrypto'
-const db=new PGlite({extensions:{pgcrypto}})
-await db.exec('create schema extensions;create extension pgcrypto with schema extensions;')
-await db.exec('create role anon;create role authenticated;'+readFileSync('supabase/migrations/001.sql','utf8')+readFileSync('supabase/migrations/002.sql','utf8')+readFileSync('supabase/migrations/003.sql','utf8')+readFileSync('supabase/migrations/004.sql','utf8')+readFileSync('supabase/migrations/005.sql','utf8')+readFileSync('supabase/migrations/006.sql','utf8')+readFileSync('supabase/migrations/007.sql','utf8')+readFileSync('supabase/migrations/008.sql','utf8')+"insert into teehee.logins(username,hash) values('demo',extensions.crypt('sample',extensions.gen_salt('bf',4)));insert into teehee.owners values(sha256(convert_to('test','UTF8')));set role anon;")
-const q=async s=>(await db.query("select "+s+" as x")).rows[0]?.x
+import {db,q} from './test-db.mjs'
 const res=(t,w=1,m='null')=>q("teehee_reserve(current_date+2,"+t+",array[0,46,47],array["+w+",3,5],'Demo','0900000000','',"+m+")")
 const a=await res(540);assert.equal(a.total,671)
 await assert.rejects(res(570),{code:'23505'})
@@ -100,6 +94,34 @@ assert.equal(await q('(select count(*) from teehee_busy(current_date+5) where wo
 assert((await action('restore')).visits.find(v=>v.id===fresh.code).cancelled)
 assert.equal((await action('archive',live.id)).members[0].earned,102)
 assert.equal((await action('restore',live.id)).members[0].balance,2)
+const walk={op:'customer_add',phone:'0900000037',label:'Khách thử',note:'Ghi chú'}
+const before=(await admin({op:'sync'})).version
+const saved=await admin(walk)
+assert.notEqual(saved.version,before)
+assert.equal(saved.version,(await admin({op:'sync'})).version)
+assert(!saved.visits.some(v=>v.phone===walk.phone))
+await assert.rejects(admin(walk),/customer_exists/)
+await assert.rejects(admin({...walk,phone:'bad'}),/invalid_customer/)
+await assert.rejects(db.query('select * from teehee.customers'))
+const changeCustomer=async (op,phone)=>admin({op,phone,revision:(await admin({op:'read'})).customers.find(x=>x.phone===phone).revision})
+const note0=saved.notes.find(n=>n.phone===walk.phone)
+await admin({op:'note',phone:walk.phone,revision:note0.revision,note:'Updated'})
+await assert.rejects(admin({op:'customer_delete',phone:walk.phone,revision:saved.customers.find(x=>x.phone===walk.phone).revision}),/changed/)
+const removed=await changeCustomer('customer_delete',walk.phone)
+assert(removed.customers.find(x=>x.phone===walk.phone).archived)
+await assert.rejects(admin(walk),/customer_archived/)
+await changeCustomer('customer_restore',walk.phone)
+await changeCustomer('customer_delete',walk.phone)
+await q("teehee_book(current_date+6,600,array[0],array[2],'New name','0900000037','',null,180,45)")
+const merged=await admin({op:'read'})
+assert.equal(merged.customers.filter(x=>x.phone===walk.phone).length,1)
+assert.equal(merged.customers.find(x=>x.phone===walk.phone).archived,null)
+assert.equal(merged.customers.find(x=>x.phone===walk.phone).label,walk.label)
+assert.equal(merged.notes.find(x=>x.phone===walk.phone).note,'Updated')
+const memberDeleted=await changeCustomer('customer_delete',issue.phone)
+assert.equal(memberDeleted.members[0].balance,2)
+assert.deepEqual((await changeCustomer('customer_restore',issue.phone)).rewards,memberDeleted.rewards)
+assert.equal((await q('teehee_menu()')).customers,undefined)
 const auth=pass=>q("teehee_login('demo','"+pass+"')")
 const {token}=await auth('sample')
 assert(token)
