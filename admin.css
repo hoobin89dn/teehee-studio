@@ -84,3 +84,19 @@ body:has(#sheet[open]){overflow:hidden}
 #sheet #notice:not(:empty){bottom:55px;pointer-events:none}
 #tools #sort{min-width:0}
 #memo textarea{resize:vertical}
+#queuesBar,.visitActions{display:flex;gap:7px;flex-wrap:wrap;margin:12px 0}
+#queuesBar button{flex:1;font-size:13px;padding:9px 6px;white-space:nowrap}
+#queues .row{margin-bottom:12px}
+#queues .row small{flex:1}
+#notify{font-size:12px;padding:8px}
+#inbox{background:#73233c;color:white;width:100%;margin:6px 0;text-align:left;padding:14px 18px}
+#alerts:has(#inbox:not([hidden])){position:sticky;top:64px;z-index:2}
+#offline:not(:empty){display:block;padding:9px;color:var(--wine)}
+.visitActions{align-items:center;border-top:1px solid var(--line);padding-top:12px;margin-bottom:0}
+.visitActions button,.visitActions a{border-radius:12px;font-size:13px;padding:11px}
+.visitActions a{text-decoration:none;font-weight:600;min-height:44px;display:inline-flex;align-items:center}
+[data-task=zalo],.zalo{background:#145bc4;color:white;border-color:#145bc4}
+[data-task=archive]{margin-left:auto;color:#982d36;border-color:transparent;background:#fff0ec}
+#draft{line-height:1.5}
+#list article nav button{font-size:14px}
+@media(max-width:640px){#alerts:has(#inbox:not([hidden])){top:0}#queuesBar{gap:4px}#queuesBar button{font-size:clamp(11px,3.2vw,13px);padding-inline:3px}}

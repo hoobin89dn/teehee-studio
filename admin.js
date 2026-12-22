@@ -20,6 +20,7 @@ const states={pending:'Chờ xác nhận',confirmed:'Đã xác nhận',active:'�
 let db,key='',tab=0,timer,seq=0
 let session=false
 function logout(){
+ queue='all';alerts=null;displayAlerts([]);alerts=null;$('#offline').textContent='';$('#scope').textContent=''
  if(session&&key)fetch(api+'logout',{method:'POST',headers:{apikey:publishable,'Content-Type':'application/json'},body:JSON.stringify({k:key}),keepalive:true}).catch(()=>{})
  closeSheet();$('#count').textContent='';$('#filters').replaceChildren()
  session=false;login.reset()
@@ -38,7 +39,10 @@ async function request(p={op:'read'}){
    if(value.code==='42501'){logout();$('#msg').textContent='Khóa không đúng.';return}
    throw Error(value.message)
   }
-  db=value;login.hidden=true;main.hidden=$('#exit').hidden=false
+  db=value
+  displayAlerts(Object.values(db.activity||{}).filter(a=>!a.seen&&!a.archived).map(a=>a.revision))
+  if(['reminded','unmark'].includes(p.op))closeSheet()
+  login.hidden=true;main.hidden=$('#exit').hidden=false
   if(!session){clearTimeout(timer);timer=setTimeout(logout,15*60000)}
   const w=worker.value
   worker.innerHTML='<option value="">Tất cả nhân viên</option>'+db.staff.map(s=>`<option value="${s.id}">${esc(s.label)}</option>`).join('')
@@ -89,7 +93,7 @@ $('#exit').onclick=logout
 $('#sync').onclick=()=>request()
 window.addEventListener('pagehide',logout)
 const tabs=[...$('#tabs').children]
-tabs.forEach((b,i)=>b.onclick=()=>{tab=i;filter='all';find.value='';sort.replaceChildren();draw();window.scrollTo(0,0)})
+tabs.forEach((b,i)=>b.onclick=()=>{tab=i;queue='all';filter='all';find.value='';sort.replaceChildren();draw();window.scrollTo(0,0)})
 day.onchange=mode.onchange=worker.onchange=find.oninput=draw
 function appointment(v,actions){
  let pos=v.start_at
@@ -97,25 +101,43 @@ function appointment(v,actions){
   const t=clock(pos);pos+=v.parts[i]
   return t+' · '+esc(db.catalog[id].label)+' / '+esc(db.staff[v.workers[i]-1].label)
  })
+ const a=activity(v)
  const next={pending:['confirmed','Xác nhận'],confirmed:['active','Bắt đầu'],active:['done','Hoàn tất']}[v.stage]
  const button=(stage,title)=>`<button data-id="${v.id}" data-stage="${stage}">${title}</button>`
- return `<article><small>${v.day} · ${v.cancelled?states.cancel:states[v.stage]}</small><div class="row"><strong>${esc(v.customer)}</strong><a href="tel:${v.phone}">${v.phone}</a></div>${lines.join('<br>')}<p>${money(v.total)} · #${v.id.slice(0,8)}</p>
- ${actions&&next&&!v.cancelled?`<nav>${v.stage==='pending'||v.day<=today()?button(...next):''}${v.stage!=='active'?button('cancel','Hủy lịch'):''}</nav>`:''}</article>`
+ return `<article><small>${a.seen===false?'● Mới · ':''}${shortDate(v.day)} · ${v.cancelled?states.cancel:states[v.stage]}</small><div class="row"><strong>${esc(v.customer)}</strong><a href="tel:${v.phone}">${v.phone}</a></div>${lines.join('<br>')}<p>${money(v.total)} · #${v.id.slice(0,8)}</p>
+ ${a.reminded?'<small>✓ Đã nhắc Zalo · '+stamp(a.reminded)+'</small>':''}
+ ${actions&&!a.archived&&next&&!v.cancelled?`<nav>${v.stage==='pending'||v.day<=today()?button(...next):''}${v.stage!=='active'?button('cancel','Hủy lịch'):''}</nav>`:''}${actions?visitTools(v):''}</article>`
 }
 function draw(){
  if(!db)return
  tabs.forEach((b,i)=>b.setAttribute('aria-pressed',tab===i))
- worker.hidden=tab!==0
+ $('#queues').hidden=tab!==0
+ const special=tab===0&&queue!=='all'
+ worker.hidden=tab!==0||special
+ $('#stats').hidden=special
+ for(const b of $('#queuesBar').children)b.setAttribute('aria-pressed',b.dataset.queue===queue)
+ $('#scope').textContent=({all:'Giờ Việt Nam · Kiểm tra lịch mới mỗi 20 giây',new:'Lịch mới hoặc đổi giờ chưa xem · Mọi ngày',zalo:'Lịch sắp tới chưa nhắc · Mọi ngày',bin:'Khôi phục lịch đã hủy không đặt lại chỗ.'})[queue]
  $('#heading').textContent=['Lịch hẹn','Khách hàng','Đội ngũ','Danh mục dịch vụ','TeeHee Club'][tab]
  $('#tools').hidden=tab===0||tab===2
- $('#calendar').hidden=!$('#tools').hidden
+ $('#calendar').hidden=!$('#tools').hidden||special
  if(!$('#tools').hidden)return directory()
  const dates=rangeDays(day.value||today(),mode.value)
  const rows=db.visits.filter(v=>dates.includes(v.day)&&(!worker.value||tab!==0||v.workers.includes(+worker.value)))
  const valid=rows.filter(v=>!v.cancelled), done=valid.filter(v=>v.stage==='done')
  $('#stats').innerHTML=`<div>Lịch chưa hủy<strong>${valid.length}</strong></div><div>Khách<strong>${new Set(valid.map(v=>v.phone)).size}</strong></div><div>Doanh thu hoàn tất<strong>${money(done.reduce((a,v)=>a+v.total,0))}</strong></div>`
  let html=''
- if(tab===0)html=rows.map(v=>appointment(v,true)).join('')
+ if(tab===0){
+  const shown=(special?db.visits:rows).filter(v=>{
+   const a=activity(v)
+   if(queue==='bin')return a.archived
+   if(a.archived)return false
+   if(queue==='new')return a.seen===false
+   return queue!=='zalo'||(upcoming(v)&&!a.reminded)
+  })
+  if(queue==='new')shown.sort((a,b)=>activity(b).received.localeCompare(activity(a).received))
+  html=shown.map(v=>appointment(v,true)).join('')
+  if(!html&&special)html='<article>'+({new:'Đã xem hết lịch mới.',zalo:'Không có lịch sắp tới cần nhắc.',bin:'Thùng rác trống.'})[queue]+'</article>'
+ }
  if(tab===2)html=db.staff.map(s=>`<form data-op="staff"><b>${s.kind} #${s.id} · ${done.filter(v=>v.workers.includes(s.id)).length} lịch hoàn tất</b><input name="id" hidden value="${s.id}"><label>Tên<input required name="label" maxlength="35" value="${esc(s.label)}"></label>${['lo','hi'].map((k,i)=>`<label>${i?'Kết thúc':'Bắt đầu'}<input type="time" min="09:00" max="20:00" step="300" required name="${k}" value="${clock(s[k])}"></label>`).join('')}<button>Lưu ca hàng ngày</button></form>`).join('')
  $('#list').innerHTML=html||'<article>Chưa có lịch trong khoảng này.</article>'
 }
@@ -128,7 +150,8 @@ main.onsubmit=e=>{
 $('#list').onclick=e=>{
  const row=e.target.closest('[data-edit],[data-profile]')
  if(row)return row.dataset.edit!==undefined?editService(db.catalog[+row.dataset.edit]):profile(row.dataset.profile)
- const {id,stage}=e.target.dataset
+ const {id,stage,task}=e.target.dataset
+ if(task)return runVisitTask(id,task)
  if(!stage)return
  const v=db.visits.find(v=>v.id===id)
  if(confirm(e.target.textContent+' · '+v.customer+' · '+clock(v.start_at)+'?'))request({op:'stage',id,stage,prior:v.stage,day:v.day,start:v.start_at})
@@ -288,3 +311,102 @@ tabs.forEach((b,i)=>{
  const svg=`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="black" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round"><path d="${icons[i]}"/></svg>`
  b.style.setProperty('--icon','url("data:image/svg+xml,'+encodeURIComponent(svg)+'")')
 })
+
+let queue='all',alerts=null,polling=false
+const activity=v=>db.activity?.[v.id]||{}
+const stamp=value=>new Date(value).toLocaleString('vi-VN',{timeZone:'Asia/Ho_Chi_Minh',dateStyle:'short',timeStyle:'short'})
+const upcoming=v=>!v.cancelled&&['pending','confirmed'].includes(v.stage)&&Date.parse(v.day+'T'+clock(v.start_at)+':00+07:00')>Date.now()
+const pageTitle=document.title
+function visitTools(v){
+ const a=activity(v)
+ const action=(task,label)=>`<button data-task="${task}" data-id="${v.id}">${label}</button>`
+ if(a.archived)return `<p>Đã xóa · ${stamp(a.archived)}</p>${action('restore','Khôi phục')}`
+ return `<div class="visitActions">
+ ${upcoming(v)?action('zalo',a.reminded?'Xem nhắc Zalo':'Nhắc qua Zalo'):''}
+ ${a.seen===false?action('seen','Đã xem'):''}
+ ${v.stage!=='active'?action('archive','Xóa hẹn'):''}</div>`
+}
+async function runVisitTask(id,op){
+ const v=db.visits.find(v=>v.id===id)
+ const {revision}=activity(v)
+ if(op==='zalo'){
+  // Refresh before preparing a message in case the customer changed the appointment.
+  const previous=db
+  await request()
+  if(!db||db===previous)return
+  const latest=db.visits.find(row=>row.id===id)
+  if(!latest||!upcoming(latest)||activity(latest).revision!==revision){
+   $('#msg').textContent='Lịch đã thay đổi. Hãy kiểm tra lại trước khi nhắc.'
+   return
+  }
+  return composeZalo(latest)
+ }
+ const detail=v.customer+' · '+clock(v.start_at)+' · '+shortDate(v.day)
+ if(op==='archive'&&!confirm('Xóa hẹn '+detail+'?\n'+(v.stage==='done'?'Giữ nguyên lịch sử, doanh thu và điểm.':v.cancelled?'Chuyển vào thùng rác.':'Hủy hẹn, trả lại giờ trống và voucher nếu có. Khôi phục sẽ không đặt lại chỗ.')))return
+ if(op==='restore'&&!confirm('Khôi phục '+detail+'? '+(v.cancelled?'Lịch vẫn ở trạng thái đã hủy.':'')))return
+ request({op,id,revision})
+}
+function composeZalo(v){
+ const a=activity(v)
+ const services=v.services.map(i=>db.catalog[i].label).join(', ')
+ const message=`Dạ chào ${v.customer}, TeeHee xin nhắc lịch hẹn ${services} lúc ${clock(v.start_at)} ngày ${shortDate(v.day)} ạ. Nếu cần đổi giờ, bạn cứ nhắn lại cho TeeHee nhé!`
+ openSheet('Nhắc hẹn qua Zalo',`<b>${esc(v.customer)} · ${v.phone}</b>
+ <p>${a.reminded?'Đã đánh dấu nhắc lúc '+stamp(a.reminded):'Kiểm tra đúng người nhận trước khi gửi.'}</p>
+ <label>Nội dung có thể chỉnh sửa<textarea rows="6" id="draft"></textarea></label>
+ <div class="visitActions"><button id="copyZalo">Sao chép tin</button>
+ <a class="zalo" href="https://zalo.me/${v.phone}" target="_blank" rel="noopener noreferrer">Mở Zalo ↗</a></div>
+ <p id="copyStatus" role="status"></p>
+ <small>Dán tin vào cuộc trò chuyện và tự bấm Gửi. Nếu liên kết không mở được, tìm số ${v.phone} trong Zalo.</small>
+ <p><button class="primary" id="markZalo">${a.reminded?'Bỏ đánh dấu đã nhắc':'Tôi đã gửi · Đánh dấu đã nhắc'}</button></p>`)
+ const draft=$('#draft'),status=$('#copyStatus')
+ draft.value=message
+ $('#copyZalo').onclick=async()=>{
+  try{await navigator.clipboard.writeText(draft.value);status.textContent='Đã sao chép. Mở Zalo để dán tin.'}
+  catch{draft.focus();draft.select();status.textContent='Hãy chọn Sao chép trên thiết bị.'}
+ }
+ $('#markZalo').onclick=()=>request({op:a.reminded?'unmark':'reminded',id:v.id,revision:a.revision})
+}
+function selectQueue(name){
+ queue=name;tab=0;window.scrollTo(0,0);draw();request()
+}
+$('#queuesBar').onclick=e=>{if(e.target.dataset.queue)selectQueue(e.target.dataset.queue)}
+$('#inbox').onclick=()=>selectQueue('new')
+const notifyButton=$('#notify')
+notifyButton.hidden=!('Notification' in window)||Notification.permission!=='default'
+notifyButton.onclick=async()=>{
+ try{
+  const permission=await Notification.requestPermission()
+  notifyButton.hidden=permission!=='default'
+  $('#msg').textContent=permission==='granted'?'Đã cho phép thông báo trình duyệt.':'Vẫn nhận thông báo trong quản trị.'
+ }catch{$('#msg').textContent='Thiết bị chỉ hỗ trợ thông báo trong quản trị.'}
+}
+function displayAlerts(ids){
+ const fresh=alerts&&ids.some(id=>!alerts.has(id))
+ alerts=new Set(ids)
+ $('#offline').textContent=''
+ $('#inbox').hidden=!ids.length
+ $('#inbox').textContent=ids.length+' lịch mới hoặc thay đổi chưa xem · Xem ngay →'
+ document.title=(ids.length?'('+ids.length+') ':'')+pageTitle
+ if(fresh&&'Notification' in window&&Notification.permission==='granted'){
+  try{
+   const n=new Notification('TeeHee · Có lịch mới hoặc đổi giờ',{body:'Mở quản trị để xem lịch hẹn.',tag:'teehee-bookings'})
+   n.onclick=()=>{window.focus();n.close();if(db&&!sheet.open&&!main.inert)selectQueue('new')}
+  }catch{$('#offline').textContent='Thông báo chỉ hiển thị trong quản trị.'}
+ }
+}
+async function pollAlerts(){
+ if(!db||!key||main.inert||polling)return
+ const current=seq
+ polling=true
+ try{
+  const r=await fetch(api+'admin',{method:'POST',headers:{apikey:publishable,'Content-Type':'application/json'},body:JSON.stringify({k:key,p:{op:'alerts'}}),signal:AbortSignal.timeout(12000)})
+  const data=await r.json()
+  if(current!==seq)return
+  if(data?.code==='42501'){logout();return}
+  if(!r.ok||!Array.isArray(data))throw Error()
+  displayAlerts(data)
+ }catch{if(current===seq)$('#offline').textContent='Chưa kiểm tra được lịch mới. Đang thử lại…'}
+ finally{polling=false}
+}
+setInterval(pollAlerts,20000)
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)pollAlerts()})
