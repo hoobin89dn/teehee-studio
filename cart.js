@@ -62,13 +62,15 @@ function detail(id){
 }
 function totals(){
  const q=bag.quote(coupon.value);
- $('#feedback').textContent=!q.valid?'Mã chưa đúng. Nhập TEEHEE hoặc xóa mã để tiếp tục.':
+ $('#feedback').textContent=q.reward?(q.valid?'Tạm tính giảm 50.000 ₫. Mã và số điện thoại sẽ được kiểm tra khi đặt.':'Voucher cần đơn từ 100.000 ₫ sau giảm combo.'):
+  !q.valid?'Kiểm tra mã ưu đãi hoặc xóa mã để tiếp tục.':
   q.combo?(coupon.value.trim()?'Đã chọn mức giảm combo cao hơn mã 5%.':'Đã áp dụng ưu đãi combo.') :
   q.rate?'Đã áp dụng mã TEEHEE.':'Ưu đãi không cộng dồn.';
  coupon.setAttribute('aria-invalid',!q.valid);
  $('#total').innerHTML=`<div>Tạm tính <span>${money(q.subtotal)}</span></div>
- ${q.discount?`<div>${q.combo?'Combo':'TEEHEE'} −${q.rate}% <span>−${money(q.discount)}</span></div>`:''}
- <div>Tổng · ${q.time} phút <strong>${money(q.total)}</strong></div>`;
+ ${q.rate?`<div>${q.combo?'Combo':'TEEHEE'} −${q.rate}% <span>−${money(q.discount-q.bonus)}</span></div>`:''}
+ ${q.bonus?'<div>TeeHee Club <span>−50.000 ₫</span></div>':''}
+ <div>Tổng · ${q.time} phút <strong>${money(q.total)}</strong></div><small>Hoàn tất buổi này · +${Math.floor(q.total/10)} điểm</small>`;
  slots();
 }
 function renderBag(){

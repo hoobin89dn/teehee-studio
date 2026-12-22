@@ -8,6 +8,7 @@ try{visits=JSON.parse(localStorage.getItem(storage)||'[]');if(!Array.isArray(vis
 async function rpc(name,body){
  const res=await fetch(api+name,{method:'POST',headers:{apikey:publishable,'Content-Type':'application/json'},body:JSON.stringify(body)});
  const error=res.ok?'':await res.text();
+ if(error.includes('invalid_reward'))throw Error('Voucher không hợp lệ, đang được giữ hoặc không khớp số điện thoại.');
  if(error.includes('menu_changed'))throw Error('Giá hoặc thời lượng vừa đổi. Hãy tải lại trang.');
  if(error.includes('too_many_visits'))throw new Error('Mỗi số điện thoại được giữ tối đa 3 lịch sắp tới.');
  if(!res.ok)throw new Error(res.status===409?'Khung giờ vừa có khách đặt. Vui lòng chọn lại.':'Không xử lý được lịch. Kiểm tra kết nối và thông tin.');
@@ -131,3 +132,44 @@ rpc('menu',{}).then(({staff,catalog})=>{
  $('#careFilter [aria-pressed="true"]')?.click();
  renderPrices();renderOptions();bundles();renderBag();
 }).catch(()=>{statusBox.textContent='Không tải được menu mới. Hãy tải lại trang.'});
+
+const cardPass=$('#cardPass'),clubResult=$('#clubResult')
+let cardRequest=0
+function clearCard(){
+ cardRequest++;cardPass.value='';clubResult.replaceChildren();$('#club').open=false
+}
+modal.addEventListener('close',clearCard)
+window.addEventListener('pagehide',clearCard)
+cardPass.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();$('#lookup').click()}}
+$('#lookup').onclick=async()=>{
+ const version=++cardRequest,pass=cardPass.value.trim()
+ clubResult.textContent='Đang tra thẻ…'
+ if(!/^[0-9A-F]{24}$/i.test(pass)){clubResult.textContent='Mã thẻ cần đủ 24 ký tự.';return}
+ try{
+  const member=await rpc('card',{pass})
+  if(version!==cardRequest)return
+  cardPass.value=''
+  if(!member){clubResult.textContent='Không tìm thấy thẻ. Vui lòng kiểm tra mã.';return}
+  clubResult.innerHTML=membership(member)
+  const info=document.createElement('p')
+  info.textContent=member.codes.length?'Voucher 50.000 ₫ còn dùng được':member.balance>=100?'Bạn có thể đổi quà tại quầy.':'Chưa có voucher khả dụng.'
+  clubResult.append(info)
+  for(const code of member.codes){
+   const apply=document.createElement('button')
+   apply.type='button';apply.textContent='Áp dụng · '+code
+   apply.onclick=()=>{
+    coupon.value=code;totals()
+    if(!bag.quote().rows.length)service.focus()
+    else coupon.focus()
+   }
+   clubResult.append(apply)
+  }
+ }catch{if(version===cardRequest)clubResult.textContent='Chưa thể tra thẻ. Hãy thử lại.'}
+}
+function openClub(){
+ book()
+ $('#club').open=true
+ cardPass.focus()
+}
+$('#openClub').onclick=openClub
+if(location.hash==='#club')openClub()

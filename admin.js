@@ -44,7 +44,7 @@ async function request(p={op:'read'}){
   worker.value=w
   draw();$('#msg').textContent=p.op==='read'?'':'Đã lưu'
  }catch(e){
-  if(seq===current)$('#msg').textContent=({shift:'Ca không hợp lệ hoặc vướng lịch đã đặt.',stale:'Lịch đã thay đổi. Hãy làm mới.',photo:'Kiểm tra tên và URL ảnh HTTPS.'})[e.message]||'Không thể đồng bộ. Hãy làm mới để kiểm tra.'
+  if(seq===current)$('#msg').textContent=({points_changed:'Số dư đã thay đổi. Hãy làm mới.',shift:'Ca không hợp lệ hoặc vướng lịch đã đặt.',stale:'Lịch đã thay đổi. Hãy làm mới.',photo:'Kiểm tra tên và URL ảnh HTTPS.'})[e.message]||'Không thể đồng bộ. Hãy làm mới để kiểm tra.'
  }finally{if(seq===current)main.inert=login.inert=false}
 }
 const username=$('#username'),alternate=$('#alternate')
@@ -106,7 +106,7 @@ function editor(c){
 function draw(){
  if(!db)return
  tabs.forEach((b,i)=>b.setAttribute('aria-pressed',tab===i))
- worker.hidden=tab!==0;find.hidden=tab!==1
+ worker.hidden=tab!==0;find.hidden=tab!==1&&tab!==4
  const dates=rangeDays(day.value||today(),mode.value)
  const rows=db.visits.filter(v=>dates.includes(v.day)&&(!worker.value||tab!==0||v.workers.includes(+worker.value)))
  const valid=rows.filter(v=>!v.cancelled), done=valid.filter(v=>v.stage==='done')
@@ -122,6 +122,7 @@ function draw(){
  }
  if(tab===2)html=db.staff.map(s=>`<form data-op="staff"><b>${s.kind} #${s.id} · ${done.filter(v=>v.workers.includes(s.id)).length} lịch hoàn tất</b><input name="id" hidden value="${s.id}"><label>Tên<input required name="label" maxlength="35" value="${esc(s.label)}"></label>${['lo','hi'].map((k,i)=>`<label>${i?'Kết thúc':'Bắt đầu'}<input type="time" min="09:00" max="20:00" step="300" required name="${k}" value="${clock(s[k])}"></label>`).join('')}<button>Lưu ca hàng ngày</button></form>`).join('')
  if(tab===3)html=editor()+db.catalog.map(editor).join('')
+ if(tab===4)html=clubAdmin()
  $('#list').innerHTML=html||'<article>Chưa có lịch trong khoảng này.</article>'
 }
 main.onsubmit=e=>{
@@ -131,8 +132,34 @@ main.onsubmit=e=>{
  request(p)
 }
 $('#list').onclick=e=>{
+ const {phone,balance,copy}=e.target.dataset
+ if(copy){
+  navigator.clipboard.writeText(copy).then(()=>$('#msg').textContent='Đã sao chép').catch(()=>prompt('Sao chép mã',copy))
+  return
+ }
+ if(phone){
+  if(confirm('Đổi 100 điểm của '+phone+' lấy voucher 50.000 ₫?'))request({op:'reward',phone,balance:Number(balance)})
+  return
+ }
  const {id,stage}=e.target.dataset
  if(!stage)return
  const v=db.visits.find(v=>v.id===id)
  if(confirm(e.target.textContent+' · '+v.customer+' · '+clock(v.start_at)+'?'))request({op:'stage',id,stage,prior:v.stage,day:v.day,start:v.start_at})
+}
+function clubAdmin(){
+ const members=db.members.filter(m=>(m.customer+m.phone).toLowerCase().includes(find.value.trim().toLowerCase()))
+ const copy=code=>`<button class="club-code" data-copy="${code}">${code} · Sao chép</button>`
+ return `<h2>TeeHee Club · ${members.length}</h2>
+ <p>Toàn bộ lịch đã hoàn tất · 1 điểm mỗi 10.000 ₫ mỗi buổi. Đổi 100 điểm lấy 50.000 ₫ cho đơn từ 100.000 ₫ sau giảm combo. Chỉ giao mã thẻ sau khi xác minh khách tại quầy.</p>`+
+ (members.map(m=>{
+  const rewards=db.rewards.filter(r=>r.phone===m.phone)
+  return `<article><div class="row"><strong>${esc(m.customer)}</strong>${m.phone}</div>
+  ${membership(m)}<p>Tổng chi tiêu · ${money(m.spent)}</p>
+  <details><summary>Mã thẻ riêng</summary>${copy(m.card)}</details>
+  <p>${m.balance>=100?`<button class="primary" data-phone="${m.phone}" data-balance="${m.balance}">Đổi 100 điểm lấy voucher</button>`:'Cần thêm '+(100-m.balance)+' điểm để đổi quà'}</p>
+  ${rewards.map(r=>{
+   const visit=r.visit&&db.visits.find(v=>v.id===r.visit)
+   return `<p>${new Date(r.issued).toLocaleDateString('vi-VN',{timeZone:'Asia/Ho_Chi_Minh'})} · 50.000 ₫<br>${visit?(visit.stage==='done'?'Đã dùng':'Đang giữ')+' · #'+visit.id.slice(0,8):copy(r.code)}</p>`
+  }).join('')}</article>`
+ }).join('')||'<article>Chưa có thành viên phù hợp. Thẻ được tạo khi hoàn tất lịch đầu tiên.</article>')
 }

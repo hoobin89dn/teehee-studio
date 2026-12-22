@@ -17,10 +17,13 @@ function quoteRows(list,code=''){
  const time=rows.reduce((sum,i)=>sum+i.time,0);
  const combo=groups.size===3?15:groups.has('spa')&&groups.has('hair')?10:0;
  const normalized=code.trim().toUpperCase();
- const valid=!normalized||normalized==='TEEHEE';
- const rate=Math.max(combo,valid&&normalized?5:0);
- const discount=Math.round(subtotal*rate/100);
- return {rows,subtotal,time,discount,total:subtotal-discount,combo,rate,valid};
+ const reward=/^TH-[A-F0-9]{16}$/.test(normalized);
+ const rate=Math.max(combo,normalized==='TEEHEE'?5:0);
+ const percent=Math.round(subtotal*rate/100);
+ const valid=!normalized||normalized==='TEEHEE'||(reward&&subtotal-percent>=100);
+ const bonus=reward&&valid?50:0;
+ const discount=percent+bonus;
+ return {rows,reward,bonus,subtotal,time,discount,total:subtotal-discount,combo,rate,valid};
 }
 
 function createBag(items,onChange){

@@ -11,6 +11,12 @@ assert.equal(bag.quote().total,0);
 bag.add(1);assert.equal(bag.quote().total,390);
 assert.equal(suggest(bag.quote().rows,items).id,2);
 bag.add(2);assert.equal(bag.quote('TEEHEE').total,549);
+const voucher='TH-0123456789ABCDEF'
+assert.equal(bag.quote(voucher).total,499)
+assert.equal(bag.quote(voucher.toLowerCase()).valid,true)
+assert.equal(bag.quote('TH-1234').valid,false)
+const cheap=createBag([{id:0,tag:'basic',cost:99,time:30}])
+cheap.add(0);assert.equal(cheap.quote(voucher).valid,false)
 bag.add(0);assert.equal(bag.quote().total,688);
 assert.equal(bag.quote().time,180);
 bag.add(3);assert.equal(bag.quote().rows.length,3);
