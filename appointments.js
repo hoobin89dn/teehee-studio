@@ -191,10 +191,11 @@ rpc('menu',{}).then(({staff,catalog})=>{
  roster=staff;
  for(const c of catalog){
   if(!items[c.id]){
-   const item={id:c.id,name:c.label,tag:c.tag,src:c.photo,keywords:c.label,desc:'Mẫu mới tại TeeHee'};
-   items[c.id]=item;gallery.unshift(item);
+   const item={id:c.id,name:c.label,tag:c.tag,src:c.photo,keywords:c.label,desc:'Dịch vụ mới tại TeeHee'};
+   items[c.id]=item;
+   if(c.kind==='nail')gallery.unshift(item);else care.push(item);
   }
-  Object.assign(items[c.id],{cost:c.price,time:c.minutes,price:money(c.price)});
+  Object.assign(items[c.id],{name:c.label,tag:c.tag||items[c.id].tag,src:c.photo||items[c.id].src,cost:c.price,time:c.minutes,price:money(c.price)});
  }
  menuReady=true;
  $('#filters [aria-pressed="true"]')?.click();

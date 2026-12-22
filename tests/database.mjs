@@ -4,7 +4,7 @@ import assert from 'node:assert/strict'
 import {pgcrypto} from '@electric-sql/pglite/contrib/pgcrypto'
 const db=new PGlite({extensions:{pgcrypto}})
 await db.exec('create schema extensions;create extension pgcrypto with schema extensions;')
-await db.exec('create role anon;create role authenticated;'+readFileSync('supabase/migrations/001.sql','utf8')+readFileSync('supabase/migrations/002.sql','utf8')+readFileSync('supabase/migrations/003.sql','utf8')+readFileSync('supabase/migrations/004.sql','utf8')+readFileSync('supabase/migrations/005.sql','utf8')+readFileSync('supabase/migrations/006.sql','utf8')+"insert into teehee.logins(username,hash) values('demo',extensions.crypt('sample',extensions.gen_salt('bf',4)));insert into teehee.owners values(sha256(convert_to('test','UTF8')));set role anon;")
+await db.exec('create role anon;create role authenticated;'+readFileSync('supabase/migrations/001.sql','utf8')+readFileSync('supabase/migrations/002.sql','utf8')+readFileSync('supabase/migrations/003.sql','utf8')+readFileSync('supabase/migrations/004.sql','utf8')+readFileSync('supabase/migrations/005.sql','utf8')+readFileSync('supabase/migrations/006.sql','utf8')+readFileSync('supabase/migrations/007.sql','utf8')+"insert into teehee.logins(username,hash) values('demo',extensions.crypt('sample',extensions.gen_salt('bf',4)));insert into teehee.owners values(sha256(convert_to('test','UTF8')));set role anon;")
 const q=async s=>(await db.query("select "+s+" as x")).rows[0]?.x
 const res=(t,w=1,m='null')=>q("teehee_reserve(current_date+2,"+t+",array[0,46,47],array["+w+",3,5],'Demo','0900000000','',"+m+")")
 const a=await res(540);assert.equal(a.total,671)
@@ -66,6 +66,21 @@ assert.equal((await admin({op:'read'})).rewards[0].visit,null)
 const card=account.members[0].card
 assert.equal(await q("teehee_card('0900000000')"),null)
 assert.deepEqual(await q("teehee_card('"+card+"')"),{balance:2,earned:102,visits:2,codes:[code]})
+const service={op:'service',kind:'spa',label:'Spa Demo',price:230,minutes:50,photo:'https://example.org/demo.jpg'}
+const added=(await admin(service)).catalog.at(-1)
+assert.equal(added.kind,'spa')
+const update={...service,id:added.id,revision:added.revision,price:300}
+assert.equal((await admin(update)).catalog.at(-1).price,300)
+await assert.rejects(admin(update),/changed/)
+await assert.rejects(admin({...service,photo:'javascript:bad'}),/service_invalid/)
+await assert.rejects(admin({...service,minutes:42}),/service_invalid/)
+const note={op:'note',phone:issue.phone,note:'Demo note'}
+const record=(await admin(note)).notes[0]
+assert.equal(record.note,note.note)
+await assert.rejects(admin(note),/changed/)
+assert.equal((await admin({...note,revision:record.revision,note:''})).notes[0].note,'')
+await assert.rejects(db.query('select * from teehee.customer_notes'))
+assert.equal((await q('teehee_menu()')).notes,undefined)
 const auth=pass=>q("teehee_login('demo','"+pass+"')")
 const {token}=await auth('sample')
 assert(token)
