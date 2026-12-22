@@ -36,8 +36,11 @@ clip.onpause=()=>watch.textContent='▷ Xem liệu trình';
 new IntersectionObserver(([e])=>{if(!e.isIntersecting)clip.pause()}).observe(clip);
 
 const categories={spa:'Spa',hair:'Gội đầu',nail:'Nail'};
+function renderOptions(){
 service.innerHTML='<option value="">Chọn dịch vụ…</option>'+Object.entries(categories).map(([k,label])=>
  `<optgroup label="${label}">${items.filter(i=>groupOf(i)===k).map(i=>`<option value="${i.id}">${i.name} · ${i.price}</option>`).join('')}</optgroup>`).join('');
+}
+renderOptions();
 function panel(title,desc,view){
  $('#title').textContent=title;$('#desc').textContent=desc;
  const detail=view==='detail';

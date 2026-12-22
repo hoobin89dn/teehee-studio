@@ -97,10 +97,13 @@ $('#grid').onclick=e=>{
 };
 cards($('#treatments'),care);
 const priceRows=items=>items.map(i=>`<button class="price" data-id="${i.id}">${i.name}<span>${i.price}</span> ↗</button>`).join('');
+function renderPrices(){
 $('#list').innerHTML=[['basic','Sơn gel'],['shine','Hiệu ứng'],['art','Nail art']].map(([tag,label])=>{
- const group=nails.filter(i=>i.tag===tag);
+ const group=items.filter(i=>i.tag===tag);
  return `<details class="group"><summary>${label} · ${group.length} mẫu</summary>${priceRows(group)}</details>`;
 }).join('')+priceRows(care);
+}
+renderPrices();
 const slides=[
  ['hero.jpg','Đẹp từng nét,','dịu từng phút.',$('#copy p').innerHTML,'Khám phá mẫu nail','Nail đỏ rượu'],
  ['6.jpg','Một chút nghỉ,','một làn da êm.',care[0].desc,'Khám phá spa',care[0].name],
