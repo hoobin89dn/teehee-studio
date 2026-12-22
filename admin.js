@@ -55,9 +55,14 @@ async function request(p={op:'read'},background=false){
   draw();$('#msg').textContent=p.op==='read'?'':'Đã lưu'
   if(p.op==='service')closeSheet()
   if(p.op!=='read')setTimeout(()=>{if($('#msg').textContent==='Đã lưu')$('#msg').textContent=''},2500)
+  if(['tier','gift','revoke_gift'].includes(p.op)){
+   profile(p.phone)
+   $('#notice').textContent={tier:'Đã lưu hạng thành viên',gift:'Đã tạo voucher, không trừ điểm',revoke_gift:'Đã thu hồi voucher'}[p.op]
+   if(p.op==='gift')$('.ticket')?.scrollIntoView({block:'center'})
+  }
   if(p.op==='note'||p.op==='reward'){profile(p.phone);$('#notice').textContent=p.op==='note'?'Đã lưu ghi chú':'Đã đổi điểm. Voucher mới ở đầu danh sách.'}
  }catch(e){
-  if(seq===current)$(sheet.open?'#notice':'#msg').textContent=({customer_exists:'Số điện thoại đã có hồ sơ. Hãy tìm theo số này.',customer_archived:'Khách đang ở mục Đã xóa. Hãy khôi phục hồ sơ cũ.',invalid_customer:'Kiểm tra họ tên và số điện thoại.',changed:'Có thay đổi từ nơi khác. Đóng và làm mới trước khi sửa.',service_invalid:'Kiểm tra tên, đường dẫn ảnh HTTPS và thời lượng chia hết cho 5.',points_changed:'Số dư đã thay đổi. Hãy làm mới.',shift:'Ca không hợp lệ hoặc vướng lịch đã đặt.',stale:'Lịch đã thay đổi. Hãy làm mới.',photo:'Kiểm tra tên và URL ảnh HTTPS.'})[e.message]||'Không thể đồng bộ. Hãy làm mới để kiểm tra.'
+  if(seq===current)$(sheet.open?'#notice':'#msg').textContent=({invalid_gift:'Kiểm tra mã voucher và hạn dùng.',duplicate_code:'Mã đã tồn tại. Hãy chọn mã khác.',customer_exists:'Số điện thoại đã có hồ sơ. Hãy tìm theo số này.',customer_archived:'Khách đang ở mục Đã xóa. Hãy khôi phục hồ sơ cũ.',invalid_customer:'Kiểm tra họ tên và số điện thoại.',changed:'Có thay đổi từ nơi khác. Đóng và làm mới trước khi sửa.',service_invalid:'Kiểm tra tên, đường dẫn ảnh HTTPS và thời lượng chia hết cho 5.',points_changed:'Số dư đã thay đổi. Hãy làm mới.',shift:'Ca không hợp lệ hoặc vướng lịch đã đặt.',stale:'Lịch đã thay đổi. Hãy làm mới.',photo:'Kiểm tra tên và URL ảnh HTTPS.'})[e.message]||'Không thể đồng bộ. Hãy làm mới để kiểm tra.'
  }finally{if(seq===current)sheet.inert=main.inert=login.inert=false}
 }
 const username=$('#username'),alternate=$('#alternate')
@@ -167,7 +172,7 @@ $('#inside').onclick=e=>{
   return
  }
  if(phone){
-  if(dirty){$('#notice').textContent='Lưu ghi chú trước khi đổi điểm.';return}
+  if(dirty){$('#notice').textContent='Lưu thay đổi trước khi đổi điểm.';return}
   if(confirm('Đổi 100 điểm của '+phone+' lấy voucher 50.000 ₫?'))request({op:'reward',phone,balance:Number(balance)})
   return
  }
@@ -211,7 +216,7 @@ function people(){
  for(const m of db.members)Object.assign(groups.get(m.phone),m)
  for(const g of groups.values()){
   g.name=g.label||g.history[0]?.customer||g.phone
-  g.rank=g.earned!=null?tier(g.earned)[0]:'Chưa có thẻ'
+  g.rank=g.earned!=null?(g.tier_override||tier(g.earned)[0]):'Chưa có thẻ'
  }
  return [...groups.values()]
 }
@@ -222,21 +227,22 @@ function directory(){
  $('#create').hidden=tab===4
  $('#create').textContent=services?'＋ Thêm dịch vụ':'＋ Thêm khách'
  find.placeholder=services?'Tìm tên dịch vụ…':'Tên hoặc số điện thoại…'
- const ordering=services?{default:'Danh mục',latest:'Mới thêm',cheap:'Giá tăng',high:'Giá giảm',minutes:'Thời lượng'}:{default:'Lịch gần nhất',spent:'Chi tiêu',balance:'Điểm cao',name:'Tên A–Z'}
+ const ordering=services?{default:'Danh mục',latest:'Mới thêm',cheap:'Giá tăng',high:'Giá giảm',minutes:'Thời lượng'}:{default:'Lịch gần nhất',spent:'Chi tiêu',balance:'Điểm cao',ranking:'Hạng cao nhất',name:'Tên A–Z'}
  if(!sort.length)for(const [k,v] of Object.entries(ordering))sort.add(new Option(v,k))
  const options=services?{all:'Tất cả',...kinds}:{all:'Tất cả',ready:'Đủ đổi quà',Bạc:'Bạc',Vàng:'Vàng','Kim cương':'Kim cương',...(tab===1?{guest:'Chưa có thẻ',trash:'Đã xóa'}:{})}
  const match=(r,f)=>f==='trash'?!!r.archived:!r.archived&&(f==='all'||(services?r.kind===f:f==='ready'?r.balance>=100:f==='guest'?r.earned==null:r.rank===f))
  $('#filters').innerHTML=Object.entries(options).map(([k,v])=>`<button data-filter="${k}" aria-pressed="${filter===k}">${v} · ${records.filter(r=>match(r,k)).length}</button>`).join('')
  const term=norm(!services&&/^\s*(?:\+84|0)/.test(find.value)?normalizePhone(find.value):find.value)
  const rows=records.filter(r=>match(r,filter)&&(services?norm(r.label).includes(term):norm(r.name+r.phone).includes(term)||r.history.some(v=>norm(v.customer+v.phone).includes(term))))
- const orders={latest:(a,b)=>b.id-a.id,cheap:(a,b)=>a.price-b.price,high:(a,b)=>b.price-a.price,minutes:(a,b)=>a.minutes-b.minutes,name:(a,b)=>a.name.localeCompare(b.name,'vi'),default:services?(a,b)=>a.id-b.id:(a,b)=>(b.history[0]?.day||'').localeCompare(a.history[0]?.day||'')}
+ const rankScore=g=>['Chưa có thẻ','Bạc','Vàng','Kim cương'].indexOf(g.rank)
+ const orders={ranking:(a,b)=>rankScore(b)-rankScore(a)||(b.earned||0)-(a.earned||0),latest:(a,b)=>b.id-a.id,cheap:(a,b)=>a.price-b.price,high:(a,b)=>b.price-a.price,minutes:(a,b)=>a.minutes-b.minutes,name:(a,b)=>a.name.localeCompare(b.name,'vi'),default:services?(a,b)=>a.id-b.id:(a,b)=>(b.history[0]?.day||'').localeCompare(a.history[0]?.day||'')}
  rows.sort(orders[sort.value]||((a,b)=>(b[sort.value]||0)-(a[sort.value]||0)))
  const stats=services?[[all.length,'Dịch vụ'],[money(Math.min(...all.map(c=>c.price))),'Giá từ'],[money(Math.max(...all.map(c=>c.price))),'Cao nhất']]:
  [[all.length,tab===4?'Thành viên':'Khách hàng'],[all.filter(g=>g.balance>=100).length,'Đủ đổi quà'],[all.reduce((n,g)=>n+(g.balance||0),0).toLocaleString('vi-VN'),'Điểm còn lại']]
  $('#stats').innerHTML=stats.map(([v,label])=>`<div>${label}<strong>${v}</strong></div>`).join('')
  $('#count').textContent=rows.length+' '+(services?'dịch vụ':'hồ sơ')+' · '+(services?'Chọn để chỉnh sửa':'Chọn để xem chi tiết')
  $('#list').innerHTML='<div class="directory">'+rows.map(services?serviceRow:personRow).join('')+'</div>'+
- (rows.length?'':`<article>${filter==='trash'?'Thùng rác khách hàng trống.':!all.length?(tab===1?'Chưa có khách. Chọn Thêm khách để tạo hồ sơ.':'Thẻ được tạo sau lịch hoàn tất đầu tiên.'):'Không có kết quả. Thử đổi bộ lọc hoặc từ khóa.'}</article>`)
+ (rows.length?'':`<article>${filter==='trash'?'Thùng rác khách hàng trống.':!all.length?(tab===1?'Chưa có khách. Chọn Thêm khách để tạo hồ sơ.':'Chọn Khách hàng để cấp thẻ thủ công hoặc hoàn tất lịch đầu tiên để tự cấp thẻ.'):'Không có kết quả. Thử đổi bộ lọc hoặc từ khóa.'}</article>`)
 }
 function serviceRow(c){
  return `<button class="entry" data-edit="${c.id}"><img loading="lazy" referrerpolicy="no-referrer" alt="" src="${esc(thumb(c))}"><span><b>${esc(c.label)}</b><small>${tags[c.tag||defaults[c.id]]||kinds[c.kind]} · ${c.minutes} phút</small></span><em>${money(c.price)}</em><span aria-hidden="true">›</span></button>`
@@ -253,7 +259,7 @@ function addCustomer(){
  <label>Họ tên<input name="customer" required minlength="2" maxlength="80" autocomplete="off" placeholder="Tên khách hàng"></label>
  <label>Số điện thoại<input name="tel" type="tel" required maxlength="22" autocomplete="off" placeholder="09… hoặc +84…"></label>
  <label>Ghi chú nội bộ (tùy chọn)<textarea name="note" rows="3" maxlength="600"></textarea></label>
- <small>Hồ sơ sẽ tự liên kết với lịch đặt cùng số điện thoại. Sau buổi đầu hoàn tất, khách sẽ có thẻ thành viên.</small>
+ <small>Hồ sơ sẽ tự liên kết với lịch đặt cùng số điện thoại. Bạn có thể cấp thẻ ngay trong hồ sơ hoặc chờ buổi đầu hoàn tất.</small>
  <button class="primary">Lưu khách hàng</button></form>`)
  const form=$('#newCustomer'),f=form.elements
  form.oninput=()=>{$('#notice').textContent=''}
@@ -326,21 +332,44 @@ function profile(phone){
  const note=db.notes.find(n=>n.phone===phone)
  const copy=code=>`<button class="club-code" data-copy="${code}">${code} · Sao chép</button>`
  const rewards=db.rewards.filter(r=>r.phone===phone)
- const perks=g.earned==null?'<p>Thẻ được tạo sau lần hoàn tất dịch vụ đầu tiên.</p>':`
+ const perks=g.earned==null?'<p>Chưa có thẻ. Chọn hạng và lưu để cấp thẻ ngay, kể cả khi khách chưa đặt lịch.</p>':`
  ${membership(g)}
  <details><summary>Mã thẻ riêng · Xác minh khách trước khi giao</summary>${copy(g.card)}</details>
  <p>${g.balance>=100?`<button class="primary" data-phone="${phone}" data-balance="${g.balance}">Đổi 100 điểm lấy 50.000 ₫</button>`:'Cần thêm '+(100-g.balance)+' điểm để đổi quà'}</p>
+ <button class="primary" id="give">＋ Tạo voucher tặng</button>
+ <h2>Voucher · ${rewards.length}</h2>
  ${rewards.map(r=>{
   const visit=r.visit&&db.visits.find(v=>v.id===r.visit)
-  return `<p>${new Date(r.issued).toLocaleDateString('vi-VN',{timeZone:'Asia/Ho_Chi_Minh'})} · 50.000 ₫<br>${visit?(visit.stage==='done'?'Đã dùng':'Đang giữ')+' · #'+visit.id.slice(0,8):copy(r.code)}</p>`
+  const state=visit?(visit.stage==='done'?'Đã dùng':'Đang giữ')+' · #'+visit.id.slice(0,8):r.revoked?'Đã thu hồi':r.expires&&r.expires<today()?'Đã hết hạn':''
+  return `<div class="ticket"><b>${offerText(r)}</b><small>${r.manual?'Tặng riêng':'Đổi điểm'} · ${stamp(r.issued)}</small>
+   ${state?esc(r.code)+' · '+state:copy(r.code)}
+   ${!state&&r.manual?`<button data-revoke="${r.code}">Thu hồi</button>`:''}</div>`
  }).join('')}`
- openSheet(g.name,`<div class="row"><a href="tel:${phone}">Gọi ${phone}</a><b>${money(g.spent||0)} đã chi</b></div>${perks}
+ openSheet(g.name,`<div class="row"><a href="tel:${phone}">Gọi ${phone}</a><b>${money(g.spent||0)} đã chi</b></div>
+ <div class="rankEdit"><label>Xếp hạng thành viên<select id="level">${['auto','Bạc','Vàng','Kim cương'].map(t=>`<option value="${t}" ${g.tier_override===t?'selected':''}>${t==='auto'?'Tự động theo điểm':t}</option>`).join('')}</select></label>
+ <button id="saveLevel">${g.earned==null?'Cấp thẻ':'Lưu hạng'}</button></div>${perks}
  <form id="memo"><label>Ghi chú nội bộ<textarea rows="3" maxlength="600" placeholder="Màu yêu thích, yêu cầu khi đặt lịch…">${esc(note?.note||'')}</textarea></label><button>Lưu ghi chú</button></form>
  <button id="deleteCustomer">Xóa khách hàng</button>
  <h2>Lịch sử · ${g.history.length} lịch</h2>${g.history.map(v=>appointment(v,false)).join('')}`)
+ const change=(op,extra={})=>request({op,phone,revision:g.revision,...extra})
+ const unsaved=()=>$('#memo textarea').value!==(note?.note||'')
+ $('#saveLevel').onclick=()=>{
+  if(unsaved())return $('#notice').textContent='Vui lòng lưu ghi chú trước.'
+  change('tier',{tier:$('#level').value})
+ }
+ const pending=()=>unsaved()||$('#level').value!==(g.tier_override||'auto')
+ if($('#give'))$('#give').onclick=()=>{
+  if(pending())return $('#notice').textContent='Hãy lưu hạng hoặc ghi chú trước.'
+  giftEditor(g,change)
+ }
+ for(const btn of inside.querySelectorAll('[data-revoke]'))btn.onclick=()=>{
+  if(pending())return $('#notice').textContent='Hãy lưu hạng hoặc ghi chú trước.'
+  if(confirm('Thu hồi voucher '+btn.dataset.revoke+'?'))change('revoke_gift',{code:btn.dataset.revoke})
+ }
  $('#deleteCustomer').onclick=()=>changeCustomer(g)
  $('#memo').onsubmit=e=>{
   e.preventDefault()
+  if($('#level').value!==(g.tier_override||'auto'))return $('#notice').textContent='Đưa hạng về giá trị ban đầu trước khi lưu ghi chú.'
   request({op:'note',phone,note:$('#memo textarea').value,revision:note?.revision})
  }
 }
@@ -464,3 +493,32 @@ async function pollAlerts(){
 }
 setInterval(pollAlerts,20000)
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)pollAlerts()})
+
+function giftEditor(g,change){
+ openSheet('Tặng voucher',`<form id="gift">
+ <div class="preview"><div><small>${esc(g.name)} · ${g.phone}</small><b id="example"></b></div></div>
+ <label>Mã riêng · Để trống để tạo tự động<input name="code" maxlength="27" placeholder="TV-SINHNHAT01" autocapitalize="characters" autocomplete="off"></label>
+ <div class="pair"><label>Kiểu giảm<select name="kind"><option value="fixed">Tiền (₫)</option><option value="percent">Phần trăm</option></select></label>
+ <label>Mức giảm<input name="value" type="number" inputmode="numeric" required></label></div>
+ <label>Đơn tối thiểu sau combo (₫)<input name="minimum" required type="number" min="0" max="30000000" step="1000" inputmode="numeric" value="100000"></label>
+ <label>Ngày hẹn cuối được áp dụng<input type="date" name="expires" min="${today()}" required value="${new Date(Date.now()+30*86400000+25200000).toISOString().slice(0,10)}"></label>
+ <small>Dùng một lần, đúng số điện thoại. Mức giảm tính sau combo, làm tròn đến 1.000 ₫ và tối đa bằng giá trị đơn. Không trừ điểm.</small>
+ <button class="primary">Tạo voucher</button><button type="button" id="backProfile">Trở về hồ sơ</button></form>`)
+ const form=$('#gift'),f=form.elements
+ const values=()=>({kind:f.kind.value,value:Number(f.value.value)/(f.kind.value==='fixed'?1000:1),minimum:Number(f.minimum.value)/1000,expires:f.expires.value})
+ form.oninput=()=>{$('#example').textContent=offerText(values())}
+ f.kind.onchange=()=>{
+  const pct=f.kind.value==='percent'
+  Object.assign(f.value,{min:pct?1:1000,max:pct?100:10000000,step:pct?1:1000,value:pct?10:50000})
+  form.oninput()
+ }
+ f.kind.onchange()
+ $('#backProfile').onclick=()=>{if(!dirty||confirm('Bỏ nội dung chưa lưu?'))profile(g.phone)}
+ form.onsubmit=e=>{
+  e.preventDefault()
+  let code=f.code.value.trim().toUpperCase()
+  if(code&&!code.startsWith('TV-'))code='TV-'+code
+  if(code&&!/^TV-[A-Z0-9_-]{4,24}$/.test(code))return $('#notice').textContent='Sau TV- cần 4–24 chữ cái không dấu, số, dấu - hoặc _.'
+  change('gift',{code,...values()})
+ }
+}

@@ -30,3 +30,9 @@ const slots=availableSlots('2030-02-03',180,now);
 assert.equal(slots[0],'09:30');assert.equal(slots.at(-1),'17:00');
 assert.equal(availableSlots('2030-02-02',45,now).length,0);
 console.log('Booking tests passed');
+bag.replace([1,2])
+const gift={code:'TV-TEST',kind:'percent',value:15,minimum:500,expires:'2030-04-03'}
+assert.equal(bag.quote(gift.code,gift,'2030-04-03').total,467)
+assert.equal(bag.quote(gift.code,gift,'2030-04-04').valid,false)
+assert.equal(bag.quote(gift.code,{...gift,minimum:550},'2030-04-03').valid,false)
+assert.equal(bag.quote(gift.code,{...gift,kind:'fixed',value:800},'2030-04-03').total,0)

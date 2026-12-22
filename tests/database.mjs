@@ -59,7 +59,7 @@ await admin({op:'stage',prior:'confirmed',stage:'cancel',id:again.code,start:600
 assert.equal((await admin({op:'read'})).rewards[0].visit,null)
 const card=account.members[0].card
 assert.equal(await q("teehee_card('0900000000')"),null)
-assert.deepEqual(await q("teehee_card('"+card+"')"),{balance:2,earned:102,visits:2,codes:[code]})
+assert.deepEqual(await q("teehee_card('"+card+"')"),{balance:2,earned:102,visits:2,codes:[code],tier_override:null,offers:[]})
 const service={op:'service',kind:'spa',label:'Spa Demo',price:230,minutes:50,photo:'https://example.org/demo.jpg'}
 const added=(await admin(service)).catalog.at(-1)
 assert.equal(added.kind,'spa')

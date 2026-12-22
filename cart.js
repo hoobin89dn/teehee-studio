@@ -60,16 +60,33 @@ function detail(id){
  $('#choose').textContent=existing?(existing.id===id?'Xem trong giỏ':'Thay '+existing.name):'Thêm vào giỏ ↗';
  panel(i.name,meta(i)+'\n'+i.desc,'detail');
 }
+let currentOffer,offerTimer,offerVersion=0
+function bookingQuote(){return bag.quote(coupon.value,currentOffer,date.value)}
 function totals(){
- const q=bag.quote(coupon.value);
- $('#feedback').textContent=q.reward?(q.valid?'Tạm tính giảm 50.000 ₫. Mã và số điện thoại sẽ được kiểm tra khi đặt.':'Voucher cần đơn từ 100.000 ₫ sau giảm combo.'):
+ const version=++offerVersion
+ clearTimeout(offerTimer)
+ const promo=coupon.value.trim().toUpperCase()
+ if(currentOffer?.code!==promo)currentOffer=null
+ const checking=/^TV-[A-Z0-9_-]{4,24}$/.test(promo)&&!currentOffer
+ if(checking)offerTimer=setTimeout(async()=>{
+  try{
+   const offer=await rpc('offer',{promo})
+   if(version!==offerVersion)return
+   if(!offer){$('#feedback').textContent='Không tìm thấy voucher hoặc mã đã bị thu hồi.';return}
+   currentOffer=offer;totals()
+  }catch{if(version===offerVersion)$('#feedback').textContent='Chưa xác minh được mã. Kiểm tra lại mã hoặc kết nối.'}
+ },300)
+ const q=bookingQuote();
+ $('#feedback').textContent=checking?'Đang kiểm tra voucher…':
+  q.gift?(q.expired?'Ngày hẹn sau hạn dùng voucher.':q.valid?'Tạm giảm '+money(q.bonus)+' · Kiểm tra số điện thoại khi đặt.':'Không đủ điều kiện. '+offerText(q.gift)):
+  q.reward?(q.valid?'Tạm tính giảm 50.000 ₫. Mã và số điện thoại sẽ được kiểm tra khi đặt.':'Voucher cần đơn từ 100.000 ₫ sau giảm combo.'):
   !q.valid?'Kiểm tra mã ưu đãi hoặc xóa mã để tiếp tục.':
   q.combo?(coupon.value.trim()?'Đã chọn mức giảm combo cao hơn mã 5%.':'Đã áp dụng ưu đãi combo.') :
   q.rate?'Đã áp dụng mã TEEHEE.':'Ưu đãi không cộng dồn.';
  coupon.setAttribute('aria-invalid',!q.valid);
  $('#total').innerHTML=`<div>Tạm tính <span>${money(q.subtotal)}</span></div>
  ${q.rate?`<div>${q.combo?'Combo':'TEEHEE'} −${q.rate}% <span>−${money(q.discount-q.bonus)}</span></div>`:''}
- ${q.bonus?'<div>TeeHee Club <span>−50.000 ₫</span></div>':''}
+ ${q.bonus?'<div>TeeHee Club <span>−'+money(q.bonus)+'</span></div>':''}
  <div>Tổng · ${q.time} phút <strong>${money(q.total)}</strong></div><small>Hoàn tất buổi này · +${Math.floor(q.total/10)} điểm</small>`;
  updateBar();
 }

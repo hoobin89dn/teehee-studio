@@ -10,7 +10,7 @@ const treatmentData = [
 const groupOf=item=>['basic','shine','art'].includes(item?.tag)?'nail':
  ['spa','hair'].includes(item?.tag)?item.tag:null;
 
-function quoteRows(list,code=''){
+function quoteRows(list,code='',offer,day){
  const rows=list.map(i=>({...i,group:groupOf(i)}));
  const groups=new Set(rows.map(i=>i.group));
  const subtotal=rows.reduce((sum,i)=>sum+i.cost,0);
@@ -20,10 +20,15 @@ function quoteRows(list,code=''){
  const reward=/^TH-[A-F0-9]{16}$/.test(normalized);
  const rate=Math.max(combo,normalized==='TEEHEE'?5:0);
  const percent=Math.round(subtotal*rate/100);
- const valid=!normalized||normalized==='TEEHEE'||(reward&&subtotal-percent>=100);
- const bonus=reward&&valid?50:0;
+ const gift=offer&&offer.code===normalized&&normalized.startsWith('TV-')?offer:null;
+ const amount=subtotal-percent;
+ const expired=gift?.expires&&day>gift.expires;
+ const giftAmount=gift&&!expired&&amount>=gift.minimum?
+  Math.min(amount,Math.max(0,Math.round(gift.kind==='percent'?amount*gift.value/100:gift.value))):0;
+ const valid=!normalized||normalized==='TEEHEE'||(reward&&amount>=100)||giftAmount>0;
+ const bonus=reward&&valid?50:giftAmount;
  const discount=percent+bonus;
- return {rows,reward,bonus,subtotal,time,discount,total:subtotal-discount,combo,rate,valid};
+ return {rows,reward,bonus,gift,expired,subtotal,time,discount,total:subtotal-discount,combo,rate,valid};
 }
 
 function createBag(items,onChange){
@@ -47,7 +52,7 @@ function createBag(items,onChange){
    if(selected.get(key)===id){selected.delete(key);changed()}
   },
   clear(){selected.clear();changed()},
-  quote(code){return quoteRows([...selected.values()].map(id=>items[id]),code)}
+  quote(code,offer,day){return quoteRows([...selected.values()].map(id=>items[id]),code,offer,day)}
  };
 }
 

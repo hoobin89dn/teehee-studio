@@ -55,7 +55,7 @@ $('#picks').onclick=e=>{
  if(b){bag.add(+b.dataset.pick);$('#picks [data-pick="'+b.dataset.pick+'"]').focus({preventScroll:true})}
 }
 function updateBar(){
- const q=bag.quote(coupon.value)
+ const q=bookingQuote()
  $('#amount').innerHTML=`<small>${q.rows.length?'Tạm tính · '+q.time+' phút':'Chưa chọn dịch vụ'}</small><b>${money(q.total)}</b>`
  $('#menuNotice').textContent=menuReady?'':'Đang tải bảng giá…'
  $('#nextStep').disabled=!q.rows.length||!menuReady||(step===1&&!hour.value)
@@ -103,7 +103,7 @@ $('#times').onclick=e=>{
  showTimes();updateBar()
 }
 async function slots(){
- const version=++requests,q=bag.quote(coupon.value),day=date.value,prior=hour.value;
+ const version=++requests,q=bookingQuote(),day=date.value,prior=hour.value;
  hour.replaceChildren();assignments.clear();drawDates();$('#times').replaceChildren();$('#retry').hidden=true;updateBar()
  team.innerHTML=q.rows.map(row=>`<label>${row.name}<select data-group="${row.group}"><option value="0">Tự chọn nhân viên còn trống</option>${[0,1].map(j=>`<option value="${firstWorker[row.group]+j}">${roster[firstWorker[row.group]+j-1]?.label||categories[row.group]}</option>`).join('')}</select></label>`).join('');
  for(const select of team.children){
@@ -170,7 +170,7 @@ function resetEdit(){editing=null;$('#client').value='';$('#phone').value='';con
 modal.addEventListener('close',resetEdit);
 form.onsubmit=async e=>{
  e.preventDefault();
- const q=bag.quote(coupon.value),start=+hour.value,workers=assignments.get(start);
+ const q=bookingQuote(),start=+hour.value,workers=assignments.get(start);
  if(step!==2||sending||!q.valid||!workers||!q.rows.length||confirmSlot.disabled)return;
  const day=date.value,ids=q.rows.map(i=>i.id),promo=coupon.value.trim().toUpperCase();
  const data={d:day,t:start,ids,staff_ids:workers,client_name:$('#client').value.trim(),client_phone:$('#phone').value,promo,manage:editing?.manage||null};
@@ -222,13 +222,14 @@ $('#lookup').onclick=async()=>{
   if(!member){clubResult.textContent='Không tìm thấy thẻ. Vui lòng kiểm tra mã.';return}
   clubResult.innerHTML=membership(member)
   const info=document.createElement('p')
-  info.textContent=member.codes.length?'Voucher 50.000 ₫ còn dùng được':member.balance>=100?'Bạn có thể đổi quà tại quầy.':'Chưa có voucher khả dụng.'
+  info.textContent=member.codes.length?'Voucher khả dụng':member.balance>=100?'Bạn có thể đổi quà tại quầy.':'Chưa có voucher khả dụng.'
   clubResult.append(info)
   for(const code of member.codes){
    const apply=document.createElement('button')
-   apply.type='button';apply.textContent='Áp dụng · '+code
+   const offer=member.offers?.find(r=>r.code===code)
+   apply.type='button';apply.textContent=(offer?offerText(offer):'Giảm 50.000 ₫ · Đơn từ 100.000 ₫')+' · Áp dụng '+code
    apply.onclick=()=>{
-    coupon.value=code;totals()
+    currentOffer=offer;coupon.value=code;totals()
     if(!bag.quote().rows.length)service.focus()
     else $('#nextStep').focus()
    }
