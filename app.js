@@ -36,7 +36,27 @@ function nailMenu(root, items, render) {
 }
 let saved=new Set();
 try {saved=new Set(JSON.parse(localStorage.getItem('teehee-favs')||'[]'))} catch {}
+const reduceMotion=matchMedia('(prefers-reduced-motion: reduce)');
+function revealCards(root){
+ root._revealObserver ??= new IntersectionObserver(entries=>{
+  for(const {isIntersecting,target:el} of entries){
+   if(!isIntersecting)continue;
+   root._revealObserver.unobserve(el);
+   if(!reduceMotion.matches&&el.isConnected)el.animate([
+    {opacity:.15,transform:'translateY(16px)'},{opacity:1,transform:'none'}
+   ],{duration:450,delay:(+el.dataset.revealIndex%3)*60,easing:'ease-out',fill:'backwards'});
+  }
+ },{threshold:.05});
+ root._revealObserver.disconnect();
+ root.querySelectorAll('.card').forEach((el,i)=>{
+  el.dataset.revealIndex=i;
+  if(!reduceMotion.matches)root._revealObserver.observe(el);
+ });
+}
 function cards(root,data){
+ renderCards(root,data);revealCards(root);
+}
+function renderCards(root,data){
  if(root.id==='grid'){
   root.innerHTML=data.map(i=>`<article>
    <button class="card" data-id="${i.id}"><span class="pic"><img loading="lazy" decoding="async" src="${i.src}" alt="${i.desc}"><i>↗</i></span><h3>${i.name}</h3><span class="meta">${meta(i)}</span></button>
@@ -96,7 +116,11 @@ function show(n){
  $('#copy p').innerHTML=p;$('#explore').firstChild.textContent=link+' ';
  $('#explore').href=current?'#care':'#nails';
  document.querySelectorAll('#slides button').forEach((el,i)=>el.setAttribute('aria-pressed',i===current));
- if(!matchMedia('(prefers-reduced-motion: reduce)').matches)$('#copy').animate([{opacity:.4},{opacity:1}],320);
+ if(!reduceMotion.matches){
+  $('#cover').animate([{opacity:.55},{opacity:1}],450);
+  [...$('#copy').children].forEach((el,i)=>el.animate([{opacity:0,transform:'translateY(12px)'},{opacity:1,transform:'none'}],{duration:470,delay:i*65,easing:'ease-out',fill:'backwards'}));
+ }
+ $('#explore').dataset.kindLink=['','spa','hair'][current];
 }
 document.querySelectorAll('#slides button').forEach((el,i)=>el.onclick=()=>show(i));
 $('#prev').onclick=()=>show(current-1);
@@ -115,26 +139,57 @@ if(!matchMedia('(prefers-reduced-motion: reduce)').matches&&!navigator.connectio
 }
 let resumeFilm=false;
 function filmVisibility(){
- const visible=!current&&$('.hero').getBoundingClientRect().bottom>0&&!document.hidden;
+ const visible=!reduceMotion.matches&&!current&&$('.hero').getBoundingClientRect().bottom>0&&!document.hidden;
  if(!visible&&!film.paused){resumeFilm=true;film.pause()}
  if(visible&&resumeFilm){resumeFilm=false;film.play().catch(filmState)}
 }
 new IntersectionObserver(filmVisibility).observe($('.hero'));
 document.addEventListener('visibilitychange',filmVisibility);
 $('.hero').addEventListener('click',filmVisibility);
-const sections=[...document.querySelectorAll('main section')];
-const observe=new IntersectionObserver(entries=>entries.forEach(e=>{
- if(e.isIntersecting){
-  e.target.classList.add('seen');
-  const hash='#'+(e.target.id||'home');
-  document.querySelectorAll('.dock a').forEach(a=>a.classList.toggle('active',a.hash===hash));
+reduceMotion.addEventListener('change',()=>{
+ if(reduceMotion.matches){
+  film.pause();resumeFilm=false;
+  document.getAnimations().forEach(a=>a.cancel());
  }
-}),{rootMargin:'0px 0px -12% 0px'});
+});
+const sections=[...document.querySelectorAll('main>section')];
+let lastActive;
+function scrollState(){
+ const y=scrollY;
+ $('#progress').style.transform='scaleX('+Math.min(1,y/Math.max(1,document.documentElement.scrollHeight-innerHeight))+')';
+ const section=sections.filter(s=>s.getBoundingClientRect().top<=innerHeight*.32).pop();
+ const hash='#'+(section?.id||'home');
+ if(hash!==lastActive){
+  lastActive=hash;
+  document.querySelectorAll('nav a,.dock a').forEach(a=>{
+   a.classList.toggle('active',a.hash===hash);
+   if(a.hash===hash)a.setAttribute('aria-current','location');else a.removeAttribute('aria-current');
+  });
+ }
+}
+const observe=new IntersectionObserver(entries=>entries.forEach(e=>{
+ if(e.isIntersecting){e.target.classList.add('seen');observe.unobserve(e.target)}
+}));
 sections.forEach(s=>observe.observe(s));
+window.addEventListener('scroll',scrollState,{passive:true});scrollState();
+document.addEventListener('click',e=>{
+ const link=e.target.closest('a[href="#care"]');
+ if(link)document.querySelector('[data-kind="'+(link.dataset.kindLink||'all')+'"]').click();
+ const heart=e.target.closest('.heart');
+ if(heart&&!reduceMotion.matches)heart.animate([{scale:1},{scale:1.23},{scale:1}],300);
+});
+let startX,startY;
+$('.hero').addEventListener('touchstart',e=>{
+ startX=e.touches[0].clientX;startY=e.touches[0].clientY;
+},{passive:true});
+$('.hero').addEventListener('touchend',e=>{
+ const dx=e.changedTouches[0].clientX-startX;
+ if(Math.abs(dx)>60&&Math.abs(dx)>2*Math.abs(e.changedTouches[0].clientY-startY)){
+  show(current+(dx<0?1:-1));filmVisibility();
+ }
+},{passive:true});
 const nav=$('nav'),hamb=$('#hamb');
 function menu(open){nav.classList.toggle('open',open);hamb.setAttribute('aria-expanded',open)}
 hamb.onclick=()=>menu(!nav.classList.contains('open'));
 document.addEventListener('keydown',e=>{if(e.key==='Escape')menu(false)});
-const mark=()=>document.querySelectorAll('nav a').forEach(a=>a.classList.toggle('active',a.hash===(location.hash||'#home')));
-window.addEventListener('hashchange',mark);mark();
 const modal=$('dialog'),form=$('form'),service=$('#service'),date=$('#day'),hour=$('#hour');
