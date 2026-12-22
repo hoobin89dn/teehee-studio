@@ -1,8 +1,10 @@
 import {PGlite} from '@electric-sql/pglite'
 import {readFileSync} from 'node:fs'
 import assert from 'node:assert/strict'
-const db=new PGlite()
-await db.exec('create role anon;create role authenticated;'+readFileSync('supabase/migrations/001.sql','utf8')+readFileSync('supabase/migrations/002.sql','utf8')+readFileSync('supabase/migrations/003.sql','utf8')+readFileSync('supabase/migrations/004.sql','utf8')+"insert into teehee.owners values(sha256(convert_to('test','UTF8')));set role anon;")
+import {pgcrypto} from '@electric-sql/pglite/contrib/pgcrypto'
+const db=new PGlite({extensions:{pgcrypto}})
+await db.exec('create schema extensions;create extension pgcrypto with schema extensions;')
+await db.exec('create role anon;create role authenticated;'+readFileSync('supabase/migrations/001.sql','utf8')+readFileSync('supabase/migrations/002.sql','utf8')+readFileSync('supabase/migrations/003.sql','utf8')+readFileSync('supabase/migrations/004.sql','utf8')+readFileSync('supabase/migrations/005.sql','utf8')+"insert into teehee.logins(username,hash) values('demo',extensions.crypt('sample',extensions.gen_salt('bf',4)));insert into teehee.owners values(sha256(convert_to('test','UTF8')));set role anon;")
 const q=async s=>(await db.query("select "+s+" as x")).rows[0]?.x
 const res=(t,w=1,m='null')=>q("teehee_reserve(current_date+2,"+t+",array[0,46,47],array["+w+",3,5],'Demo','0900000000','',"+m+")")
 const a=await res(540);assert.equal(a.total,671)
@@ -38,5 +40,14 @@ const live=(await admin({op:'read'})).visits.find(v=>!v.cancelled)
 for(const [prior,stage] of [['pending','confirmed'],['confirmed','active'],['active','done']])
  await admin({op:'stage',id:live.id,start:live.start_at,day:live.day,prior,stage})
 assert.equal((await admin({op:'read'})).visits.find(v=>!v.cancelled).stage,'done')
+const auth=pass=>q("teehee_login('demo','"+pass+"')")
+const {token}=await auth('sample')
+assert(token)
+const read=()=>q("teehee_admin('"+token+"','{\"op\":\"read\"}')")
+assert((await read()).staff.length===6)
+await q("teehee_logout('"+token+"')")
+await assert.rejects(read(),{code:'42501'})
+for(let i=1;i<=5;i++)assert.equal((await auth('wrong')).locked,i===5)
+assert((await auth('sample')).locked)
 console.log('PostgreSQL tests passed')
 await db.close()

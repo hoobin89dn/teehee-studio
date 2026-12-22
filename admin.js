@@ -18,7 +18,10 @@ const clock=t=>[Math.floor(t/60),t%60].map(x=>String(x).padStart(2,'0')).join(':
 const money=n=>(n*1000).toLocaleString('vi-VN')+' ₫'
 const states={pending:'Chờ xác nhận',confirmed:'Đã xác nhận',active:'Đang làm',done:'Hoàn tất',cancel:'Đã hủy'}
 let db,key='',tab=0,timer,seq=0
+let session=false
 function logout(){
+ if(session&&key)fetch(api+'logout',{method:'POST',headers:{apikey:publishable,'Content-Type':'application/json'},body:JSON.stringify({k:key}),keepalive:true}).catch(()=>{})
+ session=false;login.reset()
  seq++;clearTimeout(timer);key='';db=null;main.hidden=true;login.hidden=false;$('#exit').hidden=true
  for(const id of ['list','stats','worker','msg'])$('#'+id).replaceChildren()
  find.value='';main.inert=login.inert=false
@@ -35,7 +38,7 @@ async function request(p={op:'read'}){
    throw Error(value.message)
   }
   db=value;login.hidden=true;main.hidden=$('#exit').hidden=false
-  clearTimeout(timer);timer=setTimeout(logout,15*60000)
+  if(!session){clearTimeout(timer);timer=setTimeout(logout,15*60000)}
   const w=worker.value
   worker.innerHTML='<option value="">Tất cả nhân viên</option>'+db.staff.map(s=>`<option value="${s.id}">${esc(s.label)}</option>`).join('')
   worker.value=w
@@ -44,7 +47,39 @@ async function request(p={op:'read'}){
   if(seq===current)$('#msg').textContent=({shift:'Ca không hợp lệ hoặc vướng lịch đã đặt.',stale:'Lịch đã thay đổi. Hãy làm mới.',photo:'Kiểm tra tên và URL ảnh HTTPS.'})[e.message]||'Không thể đồng bộ. Hãy làm mới để kiểm tra.'
  }finally{if(seq===current)main.inert=login.inert=false}
 }
-login.onsubmit=e=>{e.preventDefault();key=$('#key').value.trim();login.reset();request()}
+const username=$('#username'),alternate=$('#alternate')
+alternate.onclick=()=>{
+ const fallback=!username.disabled
+ username.disabled=$('#account').hidden=fallback
+ $('#credential').textContent=fallback?'Khóa chủ tiệm':'Mật khẩu'
+ alternate.textContent=fallback?'Dùng tài khoản':'Dùng khóa chủ tiệm'
+ login.reset()
+}
+login.onsubmit=async e=>{
+ e.preventDefault()
+ const password=$('#key').value
+ $('#key').value=''
+ if(username.disabled){key=password.trim();return request()}
+ const current=++seq
+ login.inert=true
+ $('#msg').textContent='Đang đăng nhập…'
+ try{
+  const r=await fetch(api+'login',{method:'POST',headers:{apikey:publishable,'Content-Type':'application/json'},
+   body:JSON.stringify({username:username.value.trim(),password}),signal:AbortSignal.timeout(15000)})
+  if(!r.ok)throw Error()
+  const result=await r.json()
+  if(seq!==current)return
+  if(!result.token){
+   $('#msg').textContent=result.locked?'Tạm khóa 15 phút sau 5 lần sai.':'Sai tài khoản hoặc mật khẩu.'
+   return
+  }
+  key=result.token;session=true
+  timer=setTimeout(()=>{logout();$('#msg').textContent='Phiên đã hết hạn. Vui lòng đăng nhập lại.'},15*60000)
+  await request()
+  if(session&&!login.hidden){const message=$('#msg').textContent;logout();$('#msg').textContent=message}
+ }catch{if(seq===current)$('#msg').textContent='Không thể kết nối. Vui lòng thử lại.'}
+ finally{if(seq===current)login.inert=false}
+}
 $('#exit').onclick=logout
 $('#sync').onclick=()=>request()
 window.addEventListener('pagehide',logout)
