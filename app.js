@@ -6,14 +6,12 @@ const originalItems=[
  ['Sakura Bloom','art',350,90,'Hoa nổi từng cánh, điểm nhụy ngọc trên nền hồng trong.'],
  ['Cocoa Silk','basic',180,45,'Sơn gel nâu cacao ấm với lớp phủ bóng mượt.'],
  ['Pearl Glaze','shine',260,60,'Tráng gương ánh ngọc trai trên nền sữa mỏng nhẹ.'],
- ['Spa chăm sóc da','spa',390,75,'Làm sạch, massage mặt, đắp mặt nạ cấp ẩm và dưỡng da.'],
- ['Gội đầu dưỡng sinh','hair',220,60,'Gội thảo mộc, massage da đầu, thư giãn cổ vai gáy và sấy tóc.']
 ];
-const nails=originalItems.slice(0,6).concat(extraLooks).map(([name,tag,cost,time,desc,color,effect],id)=>({
- id,name,tag,time,desc,color,effect,keywords:desc,price:cost+'.000 đ',src:'look'+id+'.jpg'
+const nails=originalItems.concat(extraLooks).map(([name,tag,cost,time,desc,color,effect],id)=>({
+ id,name,tag,cost,time,desc,color,effect,keywords:desc,price:cost+'.000 đ',src:'look'+id+'.jpg'
 }));
-const care=originalItems.slice(6).map(([name,tag,cost,time,desc],i)=>({
- id:nails.length+i,name,tag,time,desc,price:cost+'.000 đ',src:(6+i)+'.jpg'
+const care=treatmentData.map(([name,tag,cost,time,desc,steps],i)=>({
+ id:nails.length+i,name,tag,cost,time,desc,steps,price:cost+'.000 đ',src:(6+i)+'.jpg'
 }));
 const items=[...nails,...care];
 
@@ -46,7 +44,7 @@ function cards(root,data){
   </article>`).join('');
   return;
  }
- root.innerHTML=data.map(i=>`<button class="card" data-id="${i.id}"><span class="pic"><img src="${i.src}" alt="${i.desc}"><i>↗</i></span><h3>${i.name}</h3><span class="meta">${meta(i)}</span></button>`).join('');
+ root.innerHTML=data.map(i=>`<button class="card" data-id="${i.id}"><span class="pic"><img loading="lazy" src="${i.src}" alt="${i.desc}"><i>↗</i></span><h3>${i.name}</h3><span class="meta">${meta(i)}</span></button>`).join('');
 }
 let selectedLooks=nails,limit=12;
 function refreshGallery(reset=true){
@@ -140,41 +138,3 @@ document.addEventListener('keydown',e=>{if(e.key==='Escape')menu(false)});
 const mark=()=>document.querySelectorAll('nav a').forEach(a=>a.classList.toggle('active',a.hash===(location.hash||'#home')));
 window.addEventListener('hashchange',mark);mark();
 const modal=$('dialog'),form=$('form'),service=$('#service'),date=$('#day'),hour=$('#hour');
-service.innerHTML=items.map(i=>`<option value="${i.id}">${i.name}</option>`).join('');
-function panel(title,desc,detail=false,booking=false){
- $('#title').textContent=title;$('#desc').textContent=desc;
- $('#photo').hidden=$('#choose').hidden=!detail;form.hidden=!booking;
- $("#tryNow").hidden=!detail || Number(service.value)>=nails.length;
- if(!modal.open)modal.showModal();modal.scrollTop=0;
-}
-function detail(id){
- const i=items[id];service.value=id;$('#photo').src=i.src;$('#photo').alt=i.name;
- panel(i.name,i.desc+'\n'+meta(i),true);
-}
-function slots(){
- const i=items[service.value];$('#total').textContent=meta(i);
- hour.innerHTML='';
- for(let t=540;t+i.time<=1200;t+=30){
-  const s=String(Math.floor(t/60)).padStart(2,'0')+':'+(t%60?'30':'00');
-  if(new Date(date.value+'T'+s)>new Date())hour.add(new Option(s,s));
- }
- if(!hour.length)hour.add(new Option('Hết giờ, vui lòng chọn ngày khác',''));
-}
-function book(){
- const now=new Date();date.min=now.toLocaleDateString('sv-SE');now.setDate(now.getDate()+1);date.value=now.toLocaleDateString('sv-SE');
- slots();panel('Đặt lịch tại TeeHee','',false,true);
-}
-service.onchange=date.onchange=slots;
-$('#choose').onclick=book;$('#close').onclick=()=>modal.close();
-document.addEventListener('click',e=>{
- if(!hamb.contains(e.target))menu(false);
- const el=e.target.closest('[data-id],[data-book]');
- if(el)el.hasAttribute('data-book')?book():detail(el.dataset.id);
-});
-form.onsubmit=e=>{
- e.preventDefault();
- if(new Date(date.value+'T'+hour.value)<=new Date()){slots();return}
- const note=items[service.value].name+' · '+hour.value+' · '+date.value.split('-').reverse().join('/');
- try{localStorage.setItem('teehee-last',note);panel('Đã lưu lịch mẫu',note+'\nLịch chỉ lưu trên máy này, chưa gửi đến tiệm.')}
- catch{panel('Chưa lưu được lịch',note+'\nTrình duyệt đang chặn lưu dữ liệu.')}
-};

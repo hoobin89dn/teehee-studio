@@ -125,7 +125,7 @@ function refreshMix(){
   el.style.boxShadow='inset 0 -4px '+colors[shades[j]];
  });
  const mixed=new Set(shades).size>1;
- $('#reserve').textContent=mixed?'Đặt màu đang chọn ↗':'Đặt mẫu này ↗';
+ $('#reserve').textContent=mixed?'Thêm bản phối ↗':'Thêm vào giỏ ↗';
 }
 function pick(i){mix.set(i,single?active:null)}
 function mode(one){
@@ -177,8 +177,8 @@ $('#reset').onclick=()=>load();
 $('#save').onclick=()=>{
  draw(true);const a=document.createElement('a');a.download='TeeHee-'+items[shade].name+'.jpg';a.href=canvas.toDataURL('image/jpeg',.95);a.click();draw();
 };
-$('#reserve').onclick=()=>{if(stream)freeze();service.value=shade;book()};
-$('#tryNow').onclick=()=>{modal.close();mode(false);resetCompare();pick(Number(service.value));$('#studio').scrollIntoView()};
+$('#reserve').onclick=()=>{if(stream)freeze();addLook(shade)};
+$('#tryNow').onclick=()=>{modal.close();mode(false);resetCompare();pick(detailId);$('#studio').scrollIntoView()};
 
 $('#suggest').onclick=()=>{
  if(points.length!==5){$('#hint').textContent='Đưa đủ năm ngón tay vào khung hình.';return}

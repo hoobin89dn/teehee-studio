@@ -128,3 +128,79 @@ button:disabled{opacity:.55}
 #list summary{font-size:18px}
 @media(max-width:470px){#search{font-size:16px;padding-inline:12px}#count{font-size:12px}#grid .meta{font-size:11px}#grid h3{font-size:clamp(15px,4.4vw,19px)}}
 #swatches{position:relative}#picked{font-size:14px}
+
+/* Spa, head spa and local appointment preview */
+#care{background:#fcf3eb}
+#care .label{margin-bottom:14px}
+#care .row{gap:12px}
+#care h2{margin:0}
+#careFilter{margin:0;flex-wrap:wrap}
+#careFilter button{white-space:nowrap;flex:none;padding:11px 21px}
+#treatments{grid-template-columns:repeat(3,minmax(0,1fr));align-items:start}
+#treatments .pic{aspect-ratio:1.54}
+#treatments h3{font-size:clamp(22px,2.15vw,32px)}
+.retreat{display:grid;grid-template-columns:1fr 1fr;background:#fffaf7;margin-top:60px;border-radius:24px;overflow:hidden}
+.ritual{position:relative;background:#32170e}
+.ritual video{position:absolute;inset:0;height:100%;width:100%;object-fit:cover}
+#watch{position:absolute;bottom:24px;left:24px;border-radius:30px;padding:12px 20px;background:#fffffff0}
+.bundles{padding:clamp(25px,3.3vw,55px)}
+.bundles p{margin-bottom:12px}
+.bundle{border-top:1px solid var(--line);display:grid;gap:6px;padding:16px 0;width:100%;text-align:left}
+#sets{margin-top:20px}
+.bundle span:first-child{font:24px Georgia,serif}
+.bundle small{background:#f6e5df;border-radius:20px;color:var(--wine);font:14px Arial;padding:4px 10px}
+.bundle span+span,.cartRow small{font:14px/1.5 Arial;color:#765551}
+.bundle strong,.bundle:hover span:first-child,#total strong{color:var(--wine)}
+.bundle s{margin-right:6px}
+#steps{padding-left:20px;font:15px/1.8 Arial;color:#6b4645}
+#desc:empty{display:none}
+#tryNow{margin-bottom:10px}
+[data-book]{position:relative}
+.qty{border-radius:50%;background:#ffe1d5;color:#6d1731;font:600 12px/21px Arial;width:21px}
+.dock .qty{position:absolute;top:2px;right:10%}
+body:has(dialog[open]){overflow:hidden}
+dialog{max-height:90svh;overscroll-behavior:contain}
+#close{position:sticky;top:9px;float:right;margin:9px 12px -54px 0;z-index:2;background:#fff8f1;box-shadow:0 1px 8px #40122918}
+#title{padding-right:32px}
+#photo{display:block}
+.cartRow{display:flex;align-items:center;gap:12px;border-bottom:1px solid var(--line);padding:12px 0}
+.cartRow img{width:58px;height:58px;border-radius:11px;object-fit:cover}
+.cartRow small{display:block}
+.cartRow>button{margin-left:auto;font-size:22px;padding:8px}
+#detach,#forget,#browse,#continue{color:var(--wine);font-size:14px;text-decoration:underline;text-underline-offset:4px}
+#continue{display:block;margin:18px auto 0}
+.inner .fine,#feedback{margin:10px 0 15px;font-size:13px}
+#suggestion{background:#f7e6df;color:var(--wine);text-align:left;padding:12px;border-radius:12px;line-height:1.5;font-size:14px}
+#total{padding:14px 0;border-block:1px solid var(--line)}
+#total>div{display:flex;justify-content:space-between;font-size:14px;margin:6px 0}
+#total>div:last-child{font-size:17px}
+#lastVisit img{display:block;width:130px;border-radius:12px;margin:8px 0}
+.two{display:grid;grid-template-columns:1.3fr 1fr;gap:12px}
+.two>*{min-width:0}
+.two input,.two select,#service{min-width:0;max-width:100%;min-height:46px;padding-inline:8px}
+@media(max-width:950px){
+ #treatments{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .retreat{grid-template-columns:1fr}
+ .ritual{aspect-ratio:1.6}
+ #care .row{margin-bottom:20px}
+}
+@media(max-width:600px){
+ #careFilter button{padding:9px 15px}
+ #treatments{gap:22px 12px}
+ #treatments h3{font-size:19px;line-height:1.15;min-height:2.3em}
+ #treatments .pic{aspect-ratio:1}
+ #treatments .meta{font-size:11px}
+ .retreat{margin-top:34px}
+ .bundles{padding:24px 18px}
+ .bundles h2{font-size:32px}
+ .inner{padding:25px 19px}
+ .inner h2{font-size:30px}
+ .two{gap:6px}
+}
+@media(max-width:380px){.two{grid-template-columns:1fr}}
+#careFilter a{font-size:14px;color:var(--wine);padding:10px;text-decoration:underline;text-underline-offset:4px}
+#treatments .card{display:flex;flex-direction:column;align-items:stretch;height:100%}
+#treatments .meta{margin-top:auto}
+#treatments h3{min-height:0}
+#careFilter{gap:6px}
+@media(max-width:390px){#careFilter button,#careFilter a{padding:10px 9px;font-size:13px}}
