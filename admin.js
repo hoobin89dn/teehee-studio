@@ -19,26 +19,53 @@ const money=n=>(n*1000).toLocaleString('vi-VN')+' ₫'
 const states={pending:'Chờ xác nhận',confirmed:'Đã xác nhận',active:'Đang làm',done:'Hoàn tất',cancel:'Đã hủy'}
 let db,key='',tab=0,timer,seq=0
 let session=false
-function logout(){
+const sessionKey='teehee.admin.session.v52'
+function forgetSession(){
+ try{sessionStorage.removeItem(sessionKey)}catch{}
+}
+function startSession(token,until=Date.now()+900000){
+ key=token;session=true
+ try{sessionStorage.setItem(sessionKey,JSON.stringify({token,until}))}catch{}
+ clearTimeout(timer)
+ timer=setTimeout(()=>{logout();$('#msg').textContent='Phiên đã hết hạn. Vui lòng đăng nhập lại.'},until-Date.now())
+}
+function logout(resetForm=true){
+ forgetSession()
  moduleName='';$('#workspace').replaceChildren()
  queue='all';alerts=null;displayAlerts([]);alerts=null;$('#offline').textContent='';$('#scope').textContent=''
  if(session&&key)fetch(api+'logout',{method:'POST',headers:{apikey:publishable,'Content-Type':'application/json'},body:JSON.stringify({k:key}),keepalive:true}).catch(()=>{})
  closeSheet();$('#count').textContent='';$('#filters').replaceChildren()
- session=false;login.reset()
+ session=false;if(resetForm)login.reset()
  seq++;clearTimeout(timer);key='';db=null;main.hidden=true;login.hidden=false;$('#exit').hidden=true
  for(const id of ['list','stats','worker','msg'])$('#'+id).replaceChildren()
  find.value='';sheet.inert=main.inert=login.inert=false
+}
+async function adminData(p,current){
+ const body=JSON.stringify({k:key,p})
+ const canRetry=p.op==='read'||(p.cmd==='hire'&&p.request_id)
+ for(let attempt=0;;attempt++){
+  try{
+   const r=await fetch(api+'admin',{method:'POST',headers:{apikey:publishable,'Content-Type':'application/json'},body,signal:AbortSignal.timeout(15000)})
+   const value=await r.json().catch(()=>null)
+   if(!value||r.status>=500||value.code==='57014')throw Object.assign(Error('unavailable'),{code:value?.code||String(r.status)})
+   if(!r.ok)throw Object.assign(Error(value.code==='23505'?'stale':value.message),{code:value.code||String(r.status)})
+   return value
+  }catch(e){
+   if(!canRetry||attempt||current!==seq||(e.name==='Error'&&e.message!=='unavailable'))throw e
+   await new Promise(done=>setTimeout(done,600))
+   if(current!==seq)return
+  }
+ }
 }
 async function request(p={op:'read'},background=false){
  const current=++seq
  sheet.inert=main.inert=login.inert=true;$('#msg').textContent='Đang đồng bộ…'
  try{
-  const r=await fetch(api+'admin',{method:'POST',headers:{apikey:publishable,'Content-Type':'application/json'},body:JSON.stringify({k:key,p}),signal:AbortSignal.timeout(15000)})
-  const value=await r.json()
+  const value=await adminData(p,current)
   if(seq!==current)return
-  if(!r.ok){
-   if(value.code==='42501'){logout();$('#msg').textContent='Khóa không đúng.';return}
-   throw Error(value.code==='23505'?'stale':value.message)
+  if(p.issue_session&&value.session_token){
+   startSession(value.session_token)
+   delete value.session_token
   }
   if(p.op==='quote'){$('#msg').textContent='';showQuote(value,p);return}
   db=value;syncPending=false
@@ -79,7 +106,14 @@ async function request(p={op:'read'},background=false){
   }
   if(p.op==='note'||p.op==='reward'){profile(p.phone);$('#notice').textContent=p.op==='note'?'Đã lưu ghi chú':'Đã đổi điểm. Voucher mới ở đầu danh sách.'}
  }catch(e){
-  if(seq===current)$(sheet.open?'#notice':'#msg').textContent=({duplicate_username:'Tên đăng nhập đã dùng. Chọn tên khác.',linked_account:'Nhân viên đã có tài khoản. Hãy dùng nút Phân quyền.',deposit_locked:'Hãy đối chiếu và hoàn cọc trước khi đổi hoặc hủy.',restricted:'Tài khoản chưa được cấp quyền.',invalid_account:'Kiểm tra tên tài khoản và mật khẩu (12 ký tự trở lên).',stock:'Không đủ tồn kho.',invalid:'Kiểm tra dữ liệu hoặc giờ đã qua.',menu_changed:'Giá hoặc thời lượng đã thay đổi.',already_paid:'Đã ghi nhận phiếu này. Vui lòng kiểm tra sổ thu.',sale_changed:'Số tiền thay đổi. Tính lại trước khi thu.',sale_invalid:'Kiểm tra các khoản thu và giảm giá.',invalid_reward:'Voucher không hợp lệ, đã dùng hoặc chưa đủ điều kiện.',invalid_gift:'Kiểm tra mã voucher và hạn dùng.',duplicate_code:'Mã đã tồn tại. Hãy chọn mã khác.',customer_exists:'Số điện thoại đã có hồ sơ. Hãy tìm theo số này.',customer_archived:'Khách đang ở mục Đã xóa. Hãy khôi phục hồ sơ cũ.',invalid_customer:'Kiểm tra họ tên và số điện thoại.',changed:'Có thay đổi từ nơi khác. Đóng và làm mới trước khi sửa.',service_invalid:'Kiểm tra tên, đường dẫn ảnh HTTPS và thời lượng chia hết cho 5.',points_changed:'Số dư đã thay đổi. Hãy làm mới.',shift:'Ca không hợp lệ hoặc vướng lịch đã đặt.',stale:'Lịch đã thay đổi. Hãy làm mới.',photo:'Kiểm tra tên và URL ảnh HTTPS.'})[e.message]||'Không thể đồng bộ. Hãy làm mới để kiểm tra.'
+  if(seq!==current)return
+  if(e.code==='42501'){
+   const wasSession=session
+   logout();$('#msg').textContent=wasSession?'Phiên đã hết hạn hoặc bị thu hồi. Vui lòng đăng nhập lại.':'Khóa không đúng.'
+   return
+  }
+  const detail=e.name==='TimeoutError'?'Máy chủ phản hồi chậm.':!navigator.onLine?'Đang mất kết nối mạng.':e.code&&/^[A-Z0-9]{3,9}$/.test(e.code)?'Lỗi đồng bộ ('+e.code+').':'Không nhận được phản hồi.'
+  $(sheet.open?'#notice':'#msg').textContent=({duplicate_username:'Tên đăng nhập đã dùng. Chọn tên khác.',linked_account:'Nhân viên đã có tài khoản. Hãy dùng nút Phân quyền.',deposit_locked:'Hãy đối chiếu và hoàn cọc trước khi đổi hoặc hủy.',restricted:'Tài khoản chưa được cấp quyền.',invalid_account:'Kiểm tra tên tài khoản và mật khẩu (12 ký tự trở lên).',stock:'Không đủ tồn kho.',invalid:'Kiểm tra dữ liệu hoặc giờ đã qua.',menu_changed:'Giá hoặc thời lượng đã thay đổi.',already_paid:'Đã ghi nhận phiếu này. Vui lòng kiểm tra sổ thu.',sale_changed:'Số tiền thay đổi. Tính lại trước khi thu.',sale_invalid:'Kiểm tra các khoản thu và giảm giá.',invalid_reward:'Voucher không hợp lệ, đã dùng hoặc chưa đủ điều kiện.',invalid_gift:'Kiểm tra mã voucher và hạn dùng.',duplicate_code:'Mã đã tồn tại. Hãy chọn mã khác.',customer_exists:'Số điện thoại đã có hồ sơ. Hãy tìm theo số này.',customer_archived:'Khách đang ở mục Đã xóa. Hãy khôi phục hồ sơ cũ.',invalid_customer:'Kiểm tra họ tên và số điện thoại.',changed:'Có thay đổi từ nơi khác. Đóng và làm mới trước khi sửa.',service_invalid:'Kiểm tra tên, đường dẫn ảnh HTTPS và thời lượng chia hết cho 5.',points_changed:'Số dư đã thay đổi. Hãy làm mới.',shift:'Ca không hợp lệ hoặc vướng lịch đã đặt.',stale:'Lịch đã thay đổi. Hãy làm mới.',photo:'Kiểm tra tên và URL ảnh HTTPS.'})[e.message]||detail+(p.cmd==='hire'?' Bấm Lưu lại để kiểm tra, hệ thống sẽ tránh thêm trùng.':p.op==='read'?' Hãy tải lại trang.':' Hãy làm mới để kiểm tra.')
  }finally{if(seq===current)sheet.inert=main.inert=login.inert=false}
 }
 const username=$('#username'),alternate=$('#alternate')
@@ -94,7 +128,8 @@ login.onsubmit=async e=>{
  e.preventDefault()
  const password=$('#key').value
  $('#key').value=''
- if(username.disabled){key=password.trim();return request()}
+ if(session)logout(false)
+ if(username.disabled){key=password.trim();return request({op:'read',issue_session:true})}
  const current=++seq
  login.inert=true
  $('#msg').textContent='Đang đăng nhập…'
@@ -108,16 +143,21 @@ login.onsubmit=async e=>{
    $('#msg').textContent=result.locked?'Tạm khóa 15 phút sau 5 lần sai.':'Sai tài khoản hoặc mật khẩu.'
    return
   }
-  key=result.token;session=true
-  timer=setTimeout(()=>{logout();$('#msg').textContent='Phiên đã hết hạn. Vui lòng đăng nhập lại.'},15*60000)
+  startSession(result.token)
   await request()
-  if(session&&!login.hidden){const message=$('#msg').textContent;logout();$('#msg').textContent=message}
  }catch{if(seq===current)$('#msg').textContent='Không thể kết nối. Vui lòng thử lại.'}
  finally{if(seq===current)login.inert=false}
 }
 $('#exit').onclick=logout
 $('#sync').onclick=()=>request()
-window.addEventListener('pagehide',logout)
+window.addEventListener('DOMContentLoaded',()=>{
+ let saved
+ try{saved=JSON.parse(sessionStorage.getItem(sessionKey))}catch{}
+ if(!/^[a-f0-9]{64}$/.test(saved?.token)||!Number.isFinite(saved.until)||saved.until<=Date.now())return forgetSession()
+ startSession(saved.token,saved.until)
+ request()
+})
+window.addEventListener('pageshow',e=>{if(e.persisted)location.reload()})
 const tabs=[...$('#tabs').children]
 tabs.forEach((b,i)=>b.onclick=()=>{moduleName='';tab=i;queue='all';filter='all';subgroup=gelStyle='';find.value='';sort.replaceChildren();draw();window.scrollTo(0,0);if(tab===1||tab===4)pollAlerts()})
 day.onchange=mode.onchange=worker.onchange=find.oninput=draw

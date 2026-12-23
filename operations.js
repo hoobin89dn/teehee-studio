@@ -355,8 +355,11 @@ function employeeDialog(cmd,id){
   if(p.role==='none'){delete p.password;delete p.username}
   if(p.password&&new TextEncoder().encode(p.password).length>72)throw Error('Mật khẩu quá dài. Hãy giảm số ký tự.')
   if(hire&&p.lo>=p.hi)throw Error('Giờ kết thúc phải sau giờ bắt đầu.')
-  studio(p)
+  if(hire)p.request_id=hireId
+  return studio(p)
  })
+ let hireId=hire?crypto.randomUUID():null
+ if(hire)$('#officeForm').addEventListener('input',()=>{hireId=crypto.randomUUID()})
  const f=$('#officeForm').elements
  function change(){
   const r=f.role.value
