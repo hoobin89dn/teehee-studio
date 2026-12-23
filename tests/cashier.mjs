@@ -16,7 +16,7 @@ async function start(width){
    await route.fulfill({json:result.rows[0].data})
   }catch(e){errors.push(e.message);await route.fulfill({status:400,json:{message:e.message}})}
  })
- await page.goto((process.argv[2]||'http://localhost:8857/')+'admin.html?v=40')
+ await page.goto((process.argv[2]||'http://localhost:8857/')+'admin.html?v=42')
  await page.click('#alternate');await page.fill('#key','test');await page.click('#login .primary')
  await page.click('#tabs button:nth-child(2)')
  return page
@@ -50,7 +50,33 @@ await click('#dismiss')
 await click('.saleRow')
 await page.waitForSelector('#printBill')
 await click('#dismiss')
-await click('#tabs button:nth-child(4)');await click('[data-edit="0"]')
+await click('#tabs button:nth-child(4)')
+await click('[data-filter=nail]')
+assert.equal(await page.locator('.serviceBlock').count(),3)
+for(const [group,n] of [['color',46],['foot',5],['hand',5]]){
+ await click('[data-group='+group+'] img')
+ assert.equal(await page.locator('[data-edit]').count(),n)
+ if(group==='color'){
+  await click('[data-gel=shine]')
+  assert(await page.locator('[data-edit]').count()>0)
+  assert(await page.locator('[data-edit]').count()<46)
+ }
+}
+await click('#create')
+assert.equal(await page.inputValue('[name=nail_section]'),'hand')
+await fill('#edit [name=label]','Dưỡng tay')
+await fill('#edit [name=photo]','https://example.org/care.jpg')
+await click('#edit .primary')
+await page.waitForSelector('#sheet',{state:'hidden'})
+assert.equal((await q('teehee_menu()')).catalog.at(-1).nail_section,'hand')
+await click('[data-edit="62"]')
+await page.selectOption('[name=nail_section]','foot')
+await click('#edit .primary')
+await page.waitForSelector('#sheet',{state:'hidden'})
+assert.equal((await q('teehee_menu()')).catalog.at(-1).nail_section,'foot')
+assert.equal(await page.locator('[data-edit]').count(),6)
+await click('[data-group=color]')
+await click('[data-edit="0"]')
 let bytes
 await page.route('**/functions/v1/service-photo',async r=>{
  bytes=r.request().postDataBuffer()

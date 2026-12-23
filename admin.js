@@ -52,7 +52,12 @@ async function request(p={op:'read'},background=false){
    closeSheet()
    if(p.op!=='customer_delete'){filter='all';find.value=p.phone}
   }
-  if(p.op==='service'&&!('id' in p)){filter='all';find.value='';sort.value='latest'}
+  if(p.op==='service'){
+   filter=p.kind
+   subgroup=p.kind==='nail'?p.nail_section||'color':''
+   gelStyle='';find.value=''
+   if(p.id==null)sort.value='latest'
+  }
   draw();$('#msg').textContent=p.op==='read'?'':'Đã lưu'
   if(p.op==='service')closeSheet()
   if(p.op==='settle')showReceipt(db.receipts.find(r=>r.id===p.receipt))
@@ -104,7 +109,7 @@ $('#exit').onclick=logout
 $('#sync').onclick=()=>request()
 window.addEventListener('pagehide',logout)
 const tabs=[...$('#tabs').children]
-tabs.forEach((b,i)=>b.onclick=()=>{tab=i;queue='all';filter='all';find.value='';sort.replaceChildren();draw();window.scrollTo(0,0);if(tab===1||tab===4)pollAlerts()})
+tabs.forEach((b,i)=>b.onclick=()=>{tab=i;queue='all';filter='all';subgroup=gelStyle='';find.value='';sort.replaceChildren();draw();window.scrollTo(0,0);if(tab===1||tab===4)pollAlerts()})
 day.onchange=mode.onchange=worker.onchange=find.oninput=draw
 function appointment(v,actions){
  let pos=v.start_at
@@ -191,6 +196,40 @@ const defaults=['basic','art','shine','art','basic','shine',...extraLooks.map(i=
 const norm=s=>String(s).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/đ/g,'d').replace(/\s+/g,'')
 const thumb=c=>c.photo||(c.id>=52?'':c.id<46?'look'+c.id+'.jpg':(c.id-40)+'.jpg')
 const shortDate=d=>d.split('-').reverse().join('/')
+const nailGroups={hand:'Chăm sóc tay',foot:'Chăm sóc chân',color:'Chọn màu gel'}
+const groupImage={hand:'nails/hand-0.jpg',foot:'nails/foot-0.jpg',color:'look0.jpg'}
+const serviceGroup=c=>c.kind==='nail'?c.nail_section||'color':c.kind
+let subgroup='',gelStyle=''
+$('#nailGroups').onclick=e=>{
+ const b=e.target.closest('button')
+ if(!b)return
+ if(b.dataset.group){
+  subgroup=b.dataset.group===subgroup?'':b.dataset.group
+  gelStyle=''
+  filter='nail'
+ }else gelStyle=b.dataset.gel
+ draw()
+}
+function renderGroups(records,visible){
+ const root=$('#nailGroups')
+ root.hidden=!visible
+ if(!visible)return
+ const colors=records.filter(c=>serviceGroup(c)==='color')
+ const choices=Object.entries(nailGroups).map(([key,label])=>{
+  const count=records.filter(c=>serviceGroup(c)===key).length
+  return `<button type="button" data-group="${key}" aria-pressed="${subgroup===key}"><img alt="" src="${groupImage[key]}"><b>${label}</b><small>${count} ${key==='color'?'mẫu':'dịch vụ'}</small></button>`
+ })
+ root.innerHTML='<div class="nailChoices">'+choices.join('')+'</div>'
+ if(subgroup==='color')root.innerHTML+='<div class="gelStyles">'+Object.entries({'':'Tất cả',...tags}).map(([key,label])=>
+  `<button data-gel="${key}" aria-pressed="${gelStyle===key}">${label} · ${colors.filter(c=>!key||(c.tag||defaults[c.id])===key).length}</button>`).join('')+'</div>'
+}
+function serviceDirectory(rows){
+ const groups={...nailGroups,spa:kinds.spa,hair:kinds.hair}
+ return Object.entries(groups).map(([key,label])=>{
+  const entries=rows.filter(c=>serviceGroup(c)===key)
+  return entries.length?`<div class="serviceBlock"><h3>${label} <small>· ${entries.length}</small></h3><div class="directory">${entries.map(serviceRow).join('')}</div></div>`:''
+ }).join('')
+}
 let filter='all'
 let syncPending=false
 function closeSheet(){
@@ -211,7 +250,7 @@ function openSheet(title,html){
 }
 sort.onchange=draw
 $('#filters').onclick=e=>{
- if(e.target.dataset.filter){filter=e.target.dataset.filter;draw()}
+ if(e.target.dataset.filter){filter=e.target.dataset.filter;subgroup=gelStyle='';draw()}
 }
 function people(){
  const groups=new Map((db.customers||[]).map(c=>[c.phone,{...c,history:[]}]))
@@ -238,16 +277,24 @@ function directory(){
  const options=services?{all:'Tất cả',...kinds}:{all:'Tất cả',ready:'Đủ đổi quà',Bạc:'Bạc',Vàng:'Vàng','Kim cương':'Kim cương',...(tab===1?{guest:'Chưa có thẻ',trash:'Đã xóa'}:{})}
  const match=(r,f)=>f==='trash'?!!r.archived:!r.archived&&(f==='all'||(services?r.kind===f:f==='ready'?r.balance>=100:f==='guest'?r.earned==null:r.rank===f))
  $('#filters').innerHTML=Object.entries(options).map(([k,v])=>`<button data-filter="${k}" aria-pressed="${filter===k}">${v} · ${records.filter(r=>match(r,k)).length}</button>`).join('')
+ renderGroups(records,services&&['all','nail'].includes(filter))
+ if(services&&subgroup)$('#create').textContent=subgroup==='color'?'＋ Thêm mẫu gel':'＋ Thêm dịch vụ '+(subgroup==='hand'?'tay':'chân')
  const term=norm(!services&&/^\s*(?:\+84|0)/.test(find.value)?normalizePhone(find.value):find.value)
- const rows=records.filter(r=>match(r,filter)&&(services?norm(r.label).includes(term):norm(r.name+r.phone).includes(term)||r.history.some(v=>norm(v.customer+v.phone).includes(term))))
+ const rows=records.filter(r=>match(r,filter)&&(services?
+  (!subgroup||serviceGroup(r)===subgroup)&&(!gelStyle||(r.tag||defaults[r.id])===gelStyle)&&
+  norm(r.label+' '+(nailGroups[serviceGroup(r)]||kinds[r.kind])).includes(term):norm(r.name+r.phone).includes(term)||r.history.some(v=>norm(v.customer+v.phone).includes(term))))
  const rankScore=g=>['Chưa có thẻ','Bạc','Vàng','Kim cương'].indexOf(g.rank)
  const orders={ranking:(a,b)=>rankScore(b)-rankScore(a)||(b.earned||0)-(a.earned||0),latest:(a,b)=>b.id-a.id,cheap:(a,b)=>a.price-b.price,high:(a,b)=>b.price-a.price,minutes:(a,b)=>a.minutes-b.minutes,name:(a,b)=>a.name.localeCompare(b.name,'vi'),default:services?(a,b)=>a.id-b.id:(a,b)=>(b.history[0]?.day||'').localeCompare(a.history[0]?.day||'')}
  rows.sort(orders[sort.value]||((a,b)=>(b[sort.value]||0)-(a[sort.value]||0)))
- const stats=services?[[all.length,'Dịch vụ'],[money(Math.min(...all.map(c=>c.price))),'Giá từ'],[money(Math.max(...all.map(c=>c.price))),'Cao nhất']]:
+ const prices=services?rows.map(c=>c.price):[]
+ const stats=services?[[rows.length,subgroup==='color'?'Mẫu gel':'Dịch vụ'],
+  [prices.length?money(Math.min(...prices)):'—','Giá từ'],
+  [prices.length?money(Math.max(...prices)):'—','Cao nhất']]:
  [[all.length,tab===4?'Thành viên':'Khách hàng'],[all.filter(g=>g.balance>=100).length,'Đủ đổi quà'],[all.reduce((n,g)=>n+(g.balance||0),0).toLocaleString('vi-VN'),'Điểm còn lại']]
  $('#stats').innerHTML=stats.map(([v,label])=>`<div>${label}<strong>${v}</strong></div>`).join('')
- $('#count').textContent=rows.length+' '+(services?'dịch vụ':'hồ sơ')+' · '+(services?'Chọn để chỉnh sửa':'Chọn để xem chi tiết')
- $('#list').innerHTML='<div class="directory">'+rows.map(services?serviceRow:personRow).join('')+'</div>'+
+ $('#count').textContent=rows.length+' '+(services?(subgroup==='color'?'mẫu gel':'dịch vụ'):'hồ sơ')+' · '+(services?'Chọn để chỉnh sửa':'Chọn để xem chi tiết')
+ $('#list').innerHTML=(services&&sort.value==='default'?serviceDirectory(rows):
+ '<div class="directory">'+rows.map(services?serviceRow:personRow).join('')+'</div>')+
  (rows.length?'':`<article>${filter==='trash'?'Thùng rác khách hàng trống.':!all.length?(tab===1?'Chưa có khách. Chọn Thêm khách để tạo hồ sơ.':'Chọn Khách hàng để cấp thẻ thủ công hoặc hoàn tất lịch đầu tiên để tự cấp thẻ.'):'Không có kết quả. Thử đổi bộ lọc hoặc từ khóa.'}</article>`)
 }
 function serviceRow(c){
@@ -297,7 +344,8 @@ function editService(c){
  <div class="preview"><img alt="" referrerpolicy="no-referrer" ${c?'src="'+esc(thumb(c))+'"':'hidden'}><div><small>${c?'Giá hiện tại · '+money(c.price):'Giá niêm yết'}</small><strong id="newPrice"></strong><small id="difference"></small></div></div>
  <label>Tên dịch vụ<input required name="label" maxlength="45" value="${esc(c?.label||'')}" placeholder="Nhập tên dịch vụ"></label>
  <div class="pair"><label>Danh mục<select name="kind" ${c?'disabled':''}>${options(kinds,kind)}</select></label>
- <label id="styleSelect">Loại nail<select name="tag">${options(tags,c?.tag||defaults[c?.id])}</select></label></div>
+ <label id="groupSelect">Nhóm Nails<select name="nail_section" ${c&&c.id<52?'disabled':''}>${options(nailGroups,c?serviceGroup(c):subgroup||'color')}</select></label></div>
+ <div><label id="styleSelect">Kiểu sơn<select name="tag">${options(tags,c?.tag||defaults[c?.id]||gelStyle)}</select></label></div>
  <div class="pair"><label>Giá (₫)<input type="number" name="price" required min="1000" max="10000000" step="1000" inputmode="numeric" value="${(c?.price||180)*1000}"></label>
  <label>Thời lượng (phút)<input type="number" required name="minutes" min="5" max="360" step="5" inputmode="numeric" value="${c?.minutes||45}"></label></div>
  <div class="quick">${[-10000,10000,50000].map(n=>`<button type="button" data-delta="${n}">${n>0?'+':''}${n.toLocaleString('vi-VN')} ₫</button>`).join('')}</div>
@@ -308,7 +356,8 @@ function editService(c){
  <button class="primary">Lưu dịch vụ</button></form>`)
  const form=$('#edit'),f=form.elements
  function preview(){
-  $('#styleSelect').hidden=f.kind.value!=='nail'||!!c?.nail_section
+  $('#groupSelect').hidden=f.kind.value!=='nail'
+  $('#styleSelect').hidden=f.kind.value!=='nail'||f.nail_section.value!=='color'
   const n=Number(f.price.value)/1000,d=n-(c?.price||0)
   $('#newPrice').textContent=money(n)
   $('#difference').textContent=c&&d?(d>0?'Tăng ':'Giảm ')+money(Math.abs(d)):''

@@ -303,3 +303,8 @@ footer .logo{color:#fff2df}
 #careRows small{display:block;margin-top:5px;color:#805f59;font-weight:400}
 #careRows span{margin-left:auto;white-space:nowrap}
 @media(max-width:520px){.nailTabs{gap:5px;font-size:13px}.nailTabs button{padding:9px 3px}#careRows button{gap:9px;font-size:14px}#careRows img{width:48px}}
+#bookSections img{display:none}
+#nailSections{max-width:900px;gap:clamp(7px,1.5vw,18px)}
+#nailSections button{padding:4px 4px 13px;overflow:hidden;border-radius:18px}
+#nailSections img{display:block;width:100%;aspect-ratio:1.65;object-fit:cover;border-radius:14px;margin-bottom:12px}
+@media(max-width:520px){#nailSections img{aspect-ratio:1}#nailSections button{font-size:13px}}

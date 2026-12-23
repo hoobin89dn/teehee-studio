@@ -56,7 +56,8 @@ function selectSection(value){
  $('#picks').scrollLeft=0
 }
 for(const root of document.querySelectorAll('.nailTabs'))root.onclick=e=>{
- if(e.target.dataset.section)selectSection(e.target.dataset.section)
+ const button=e.target.closest('[data-section]')
+ if(button)selectSection(button.dataset.section)
 }
 function renderPicks(){
  $('#bookSections').hidden=kind!=='nail'

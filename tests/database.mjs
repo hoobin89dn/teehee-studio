@@ -68,6 +68,15 @@ const card=account.members[0].card
 assert.equal(await q("teehee_card('0900000000')"),null)
 assert.deepEqual(await q("teehee_card('"+card+"')"),{balance:2,earned:102,visits:2,codes:[code],tier_override:null,offers:[]})
 const service={op:'service',kind:'spa',label:'Spa Demo',price:230,minutes:50,photo:'https://example.org/demo.jpg'}
+const hand={...service,kind:'nail',label:'Demo tay',tag:'basic',nail_section:'hand'}
+const manicure=(await admin(hand)).catalog.at(-1)
+assert.equal(manicure.nail_section,'hand')
+const move={...hand,id:manicure.id,revision:manicure.revision}
+await assert.rejects(admin({...move,nail_section:'invalid'}),/service_invalid/)
+assert.equal((await admin({...move,nail_section:'foot'})).catalog.at(-1).nail_section,'foot')
+const menu=(await q('teehee_menu()')).catalog
+assert.equal(menu[59].photo.split('/').pop(),'foot-3.jpg')
+assert.equal(menu.at(-1).nail_section,'foot')
 const added=(await admin(service)).catalog.at(-1)
 assert.equal(added.kind,'spa')
 const update={...service,id:added.id,revision:added.revision,price:300}

@@ -111,3 +111,20 @@ body:has(#sheet[open]){overflow:hidden}
 .ticket button{justify-self:start}
 #gift .preview b{display:block;margin-top:6px}
 #gift input[name=code]{text-transform:uppercase}
+.nailChoices{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin:0 0 15px}
+.nailChoices button{display:grid;grid-template-columns:78px 1fr;align-items:center;column-gap:12px;text-align:left;padding:6px;border-radius:18px;text-wrap:balance}
+.nailChoices img{grid-row:span 2;width:78px;height:72px;border-radius:13px;object-fit:cover}
+.nailChoices b{align-self:end}
+.nailChoices small{align-self:start;opacity:.85;color:inherit}
+.gelStyles{display:flex;gap:6px;flex-wrap:wrap;margin:0 0 14px}
+.gelStyles button{font-size:13px;padding:8px 11px;min-height:38px;border-radius:22px}
+.serviceBlock h3{font-size:17px;margin:16px 0 9px}
+.serviceBlock h3 small{font-weight:400;color:var(--muted)}
+.serviceBlock+.serviceBlock{margin-top:24px}
+@media(max-width:950px){
+ .nailChoices{gap:6px}
+ .nailChoices button{display:flex;flex-direction:column;padding:4px 4px 9px;text-align:center;font-size:13px;gap:4px}
+ .nailChoices img{width:100%;height:auto;aspect-ratio:1.45}
+ .nailChoices b,.nailChoices small{align-self:center}
+ .nailChoices small{margin-top:auto}
+}
