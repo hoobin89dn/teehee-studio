@@ -1,0 +1,22 @@
+{
+  "name": "TeeHee Quản trị",
+  "short_name": "TeeHee Pro",
+  "id": "./admin.html",
+  "start_url": "./admin.html",
+  "scope": "./",
+  "display": "standalone",
+  "theme_color": "#671930",
+  "background_color": "#fffaf6",
+  "icons": [
+    {
+      "src": "icon192.png",
+      "sizes": "192x192",
+      "type": "image/png"
+    },
+    {
+      "src": "icon512.png",
+      "sizes": "512x512",
+      "type": "image/png"
+    }
+  ]
+}

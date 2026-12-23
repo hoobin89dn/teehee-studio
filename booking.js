@@ -10,12 +10,51 @@ const treatmentData = [
 const groupOf=item=>['basic','shine','art'].includes(item?.tag)?'nail':
  ['spa','hair'].includes(item?.tag)?item.tag:null;
 
-function quoteRows(list,code='',offer,day){
+let offers=[],shadeMap={},parallel=false
+function planRows(rows,simultaneous){
+ const sideTime=side=>rows.filter(i=>i.section===side).reduce((s,i)=>s+i.time,0)
+ const h=sideTime('hand'),f=sideTime('foot'),both=!!(h&&f),together=both&&simultaneous
+ const cursors={hand:0,foot:0,other:together?Math.max(h,f):0}
+ for(const i of rows){
+  const track=together&&i.section?i.section:'other'
+  i.offset=cursors[track];cursors[track]+=i.time
+ }
+ return {both,together,time:cursors.other}
+}
+function assignTeam(rows,start,busy,prefs,firstWorker){
+ const selected=[]
+ // Simultaneous hand and foot tracks each need one available nail technician at a time.
+ const slots=rows.map(row=>{
+  const lo=start+row.offset,hi=lo+row.time,w=firstWorker[row.group]
+  return {lo,hi,workers:(prefs[row.id]?[prefs[row.id]]:[w,w+1]).filter(id=>!busy.some(x=>x.worker===id&&lo<x.hi&&hi>x.lo))}
+ })
+ const order=slots.map((_,i)=>i).sort((i,j)=>slots[i].lo-slots[j].lo||slots[i].workers.length-slots[j].workers.length)
+ const failed=new Set()
+ function solve(k){
+  if(k===order.length)return true
+  const i=order[k],slot=slots[i]
+  const taken=order.slice(0,k).filter(j=>slots[j].hi>slot.lo).map(j=>selected[j])
+  const key=k+':'+taken.join(',')
+  if(failed.has(key))return false
+  for(const w of slot.workers)if(!taken.includes(w)){
+   selected[i]=w
+   if(solve(k+1))return true
+  }
+  failed.add(key);return false
+ }
+ return solve(0)?selected:null
+}
+function quoteRows(list,code='',offer,day,custom=false){
  const rows=list.map(i=>({...i,group:groupOf(i)}));
+ if(custom)for(const r of rows){
+  const shade=shadeMap[r.id]
+  if(r.accepts&&shade&&!rows.some(i=>i.id===shade.id)){r.shade=shade;r.cost+=shade.fee||0}
+ }
  const groups=new Set(rows.map(i=>i.group));
  const subtotal=rows.reduce((sum,i)=>sum+i.cost,0);
- const time=rows.reduce((sum,i)=>sum+i.time,0);
- const combo=groups.size===3?15:groups.has('spa')&&groups.has('hair')?10:0;
+ const {time,both,together}=planRows(rows,custom&&parallel);
+ const exact=offers.filter(b=>b.ids.length===rows.length&&rows.every(i=>b.ids.includes(i.id)))
+ const combo=Math.max(groups.size===3?15:groups.has('spa')&&groups.has('hair')?10:0,...exact.map(b=>b.rate));
  const normalized=code.trim().toUpperCase();
  const reward=/^TH-[A-F0-9]{16}$/.test(normalized);
  const rate=Math.max(combo,normalized==='TEEHEE'?5:0);
@@ -28,7 +67,7 @@ function quoteRows(list,code='',offer,day){
  const valid=!normalized||normalized==='TEEHEE'||(reward&&amount>=100)||giftAmount>0;
  const bonus=reward&&valid?50:giftAmount;
  const discount=percent+bonus;
- return {rows,reward,bonus,gift,expired,subtotal,time,discount,total:subtotal-discount,combo,rate,valid};
+ return {rows,both,together,reward,bonus,gift,expired,subtotal,time,discount,total:subtotal-discount,combo,rate,valid};
 }
 
 function createBag(items,onChange){
@@ -50,7 +89,7 @@ function createBag(items,onChange){
   remove(id){if(selected.delete(id))changed()},
   toggle(id){if(valid(id)){if(!selected.delete(id))put(id);changed()}},
   clear(){selected.clear();changed()},
-  quote(code,offer,day){return quoteRows([...selected.values()].map(id=>items[id]),code,offer,day)}
+  quote(code,offer,day){return quoteRows([...selected.values()].map(id=>items[id]),code,offer,day,true)}
  };
 }
 

@@ -37,7 +37,7 @@ new IntersectionObserver(([e])=>{if(!e.isIntersecting)clip.pause()}).observe(cli
 
 const categories={spa:'Spa',hair:'Gội đầu',nail:'Nail'};
 function panel(title,desc,view){
- $('#title').textContent=title;$('#desc').textContent=desc;
+ $('#advance').replaceChildren();$('#title').textContent=title;$('#desc').textContent=desc;
  const detail=view==='detail';
  $('#photo').hidden=$('#choose').hidden=!detail;
  $('#steps').hidden=!detail||!items[detailId].steps;
@@ -94,9 +94,10 @@ function renderBag(){
  if(!q.rows.some(i=>i.id===attachment?.id))attachment=null;
  $('#cartRows').innerHTML=q.rows.map(i=>`<div class="cartRow">
   <img alt="" src="${i.id===attachment?.id?attachment.image:i.src}">
-  <div>${i.name}<small>${meta(i)}</small>
+  <div>${i.name}${i.shade?' · '+i.shade.name:''}<small>${money(i.cost)} · ${i.time} phút</small>
   ${i.id===attachment?.id?'<button type="button" id="detach">Gỡ ảnh thử</button>':''}</div>
   <button type="button" data-remove="${i.id}" aria-label="Bỏ ${i.name}">×</button></div>`).join('')||'';
+ personalize(q);
  if(!count)$('#cartRows').insertAdjacentHTML('beforeend','<button type="button" id="browse">Khám phá combo ↗</button>');
  renderPicks();
  $("#privacy").hidden=!attachment;
@@ -143,6 +144,24 @@ document.addEventListener('click',e=>{
  else if(btn.id==='browse'){modal.close();$('#combos').scrollIntoView()}
  else if('set' in data){
   const list=packages[data.set][1];
-  bag.replace([...bag.quote().rows,...list].map(i=>i.id));book();
+  if(bag.quote().rows.some(i=>!list.some(j=>j.id===i.id))&&!confirm('Dùng đúng dịch vụ trong combo và bỏ mục khác khỏi giỏ?'))return
+  bag.replace(list.map(i=>i.id));book();
  }
 });
+
+function personalize(q){
+ const ids=new Set(q.rows.map(i=>i.id))
+ for(const key of Object.keys(shadeMap))if(!ids.has(+key)||ids.has(shadeMap[key].id))delete shadeMap[key]
+ if(!q.both)parallel=false
+ const root=$('#customize')
+ root.innerHTML=q.rows.filter(i=>i.accepts).map(i=>`<label>Màu đi kèm · ${i.name}
+ <select data-shade="${i.id}"><option value="">Chọn tại tiệm</option>${gallery.filter(c=>!ids.has(c.id)).map(c=>
+ `<option value="${c.id}" ${shadeMap[i.id]?.id===c.id?'selected':''}>${c.name} · ${c.fee?'+'+money(c.fee):'Đã bao gồm'}</option>`).join('')}</select></label>`).join('')+
+ (q.both?`<label class="together"><input type="checkbox" id="parallel" ${parallel?'checked':''}> Làm tay và chân cùng lúc · cần hai nhân viên</label>`:'')
+ root.onchange=e=>{
+  if(e.target.id==='parallel')parallel=e.target.checked
+  else if(e.target.value==='')delete shadeMap[e.target.dataset.shade]
+  else shadeMap[e.target.dataset.shade]=items[+e.target.value]
+  renderBag()
+ }
+}

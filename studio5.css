@@ -1,0 +1,60 @@
+#announcement{padding:16px 6vw;background:#77203c;color:white;text-align:center;line-height:1.5}
+#advance:not(:empty){padding:16px;border-radius:18px;background:#fff;color:#591930;text-align:center}
+#advance svg,#clubResult svg{display:block;width:220px;max-width:100%;margin:auto}
+#customize label,#reservation #memo,#reference{display:block;width:100%;margin:10px 0}
+#reservation #memo,#reference,#careFind,#officeForm textarea{padding:12px;border-radius:14px;border:1px solid #dfcbc5;background:white;font:16px system-ui}
+#reservation .together input,#officeForm input[type=checkbox]{width:18px;min-height:18px;height:18px;vertical-align:middle;accent-color:#78243d}
+#workspace,.actions5{display:flex;flex-wrap:wrap;gap:7px;margin:12px 0}
+#workspace button,.actions5 button,.panel5 button{min-height:39px;padding:9px 12px;font-size:13px;border-radius:14px}
+#workspace{background:#efdfd9;padding:5px;border-radius:18px;gap:3px}
+#workspace button{border-color:transparent;flex:auto}
+#workspace button:not(:hover):not([aria-pressed=true]){background:transparent}
+#workspace button[hidden],#tabs button[hidden]{display:none!important}
+.panel5{display:block;background:white;color:#482338;border:1px solid #ebded9;border-radius:19px;padding:18px;margin:12px 0;overflow-wrap:anywhere}
+.panel5 button{margin:4px 5px 0 0}
+.panel5 h3{margin:0 0 10px;font-size:17px}
+.panel5 p,.key5{font-size:14px;line-height:1.55;color:#795760}
+#officeForm .pair{margin-bottom:10px}
+#officeForm .pair label,#officeForm select,#officeForm input{min-width:0;max-width:100%}
+.check5{max-height:38vh;overflow:auto}
+.check5 label{display:flex!important;gap:12px;padding:9px 4px;border-bottom:1px solid #ebded9}
+.album5{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.album5 img{width:100%;aspect-ratio:1;object-fit:cover;border-radius:12px}
+.metric5{display:grid;grid-template-columns:minmax(0,1fr) minmax(60px,2fr) auto;gap:10px;align-items:center;margin-top:10px;font-size:14px}
+.metric5 meter{width:100%;height:17px}
+.metric5 meter::-webkit-meter-optimum-value{background:#952e50}
+.scroll5{overflow:auto;max-height:65dvh;border:1px solid #e5d4d0;border-radius:18px;background:white}
+.board5{display:grid;grid-template-columns:56px repeat(var(--n),minmax(131px,1fr));align-items:start}
+.board5>div{position:relative}
+.board5>div:first-child{position:sticky;left:0;z-index:3;background:#fffaf6}
+.board5 b,.board5 time,.board5 button{display:block;box-sizing:border-box;width:100%;font-size:12px;min-height:0;border-radius:0;text-align:center;padding:5px;border:1px solid #efe6e3;height:60px}
+.board5 b{position:sticky;top:0;background:#67203b;color:white;height:38px;z-index:2;overflow:hidden;padding:8px 4px}
+.board5 time{font-weight:600;padding:6px 0}
+.board5 button:not(:hover):not(.event5){color:#bca4a6}
+.board5 button:disabled{background:#efedec}
+.board5 .event5{position:absolute;left:0;z-index:1;text-align:left;overflow:hidden;color:#593411;background:#ffe4b7;border-radius:8px;line-height:1.17;padding:2px 6px}
+.event5.confirmed{background:#dbe8ff;color:#164995}
+.event5.active{background:#bcebd9;color:#095840}
+.event5.done,.event5.block{background:#eadde5;color:#653253}
+#night{margin-left:auto}
+@media(max-width:620px){#workspace{display:grid;grid-template-columns:repeat(3,1fr)}#workspace button{padding:7px 3px;font-size:12px}.panel5{padding:14px}.metric5{font-size:12px}#careFind{width:100%}}
+@media(prefers-reduced-motion:no-preference){.panel5,.pane:not([hidden]),#sheet[open],#list>.scroll5{animation:enter5 .22s ease-out}@keyframes enter5{from{opacity:.3;transform:translateY(5px)}}}
+@media screen{html.night5{background:#151017;color-scheme:dark}
+.night5 body,.night5 #tabs,.night5 #sheet,.night5 .sheetHead,.night5 #paybar,.night5 header{background:#211820;color:#ffeff2;--ink:#fff0ef;--muted:#ddbec6;--wine:#ac4667}
+.night5 button,.night5 input,.night5 textarea,.night5 select,.night5 article,.night5 form,.night5 .entry,.night5 #workspace,.night5 .saleRow,.night5 #careFind,.night5 .preview,.night5 #sheet input,.night5 #sheet select,.night5 #sheet form{background:#342633;border-color:#604452;color:#fff0ef}
+.night5 #tabs button,.night5 .panel5 p,.night5 .entry em,.night5 .key5,.night5 #sheet label,.night5 small{color:#f1d6dd}
+.night5 button:is(.primary,[aria-pressed=true]),.night5 #tabs button[aria-pressed=true]{background:#993856;color:white}
+.night5 .board5 time,.night5 .slip,.night5 .qrPanel,.night5 .board5 button:disabled{color:#482338}
+.night5 .board5 button:not(.event5){background:#372938;border-color:#624554}}
+[hidden]{display:none!important}
+.scroll5{max-width:100%;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;scrollbar-gutter:stable}
+.event5{box-sizing:border-box;transition:background-color .2s ease}
+.event5:focus-visible{outline:3px solid #d9a441;outline-offset:-3px}
+@media(prefers-reduced-motion:reduce){.scroll5{scroll-behavior:auto}.event5{transition:none;animation:none}}
+#reservation #customize .together{display:flex;align-items:center;gap:9px;line-height:1.4}
+#reservation #customize .together input{flex:none;margin:0}
+#reservation #customize select{width:100%;font-weight:500}
+#reservation #reference{max-width:100%;min-width:0}
+#memo{resize:vertical}
+.night5 .board5 .event5{color:#4a1629}
+@media print{#workspace,#night{display:none!important}}

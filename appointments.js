@@ -2,12 +2,13 @@ const api='https://ucjommrymhlasapdahyu.supabase.co/rest/v1/rpc/teehee_';
 const publishable='sb_publishable_4AfT_GlJqOMSHyoFo1Jhmg_O9zc8Yzw';
 const statusBox=$('#availability'), team=$('#team');
 let editing=null,requests=0,sending=false,visits=[],choices={},assignments=new Map();
-let roster=[],menuReady=false;
+let roster=[],menuReady=false,bankInfo={};
 const storage='teehee-appointments';
-try{visits=JSON.parse(localStorage.getItem(storage)||'[]');if(!Array.isArray(visits))visits=[];visits=visits.filter(v=>v.day>=new Date(Date.now()+25200000).toISOString().slice(0,10))}catch{}
+try{visits=JSON.parse(localStorage.getItem(storage)||'[]');if(!Array.isArray(visits))visits=[];visits=visits.filter(v=>v.day>=new Date(Date.now()+25200000-90*86400000).toISOString().slice(0,10))}catch{}
 async function rpc(name,body){
  const res=await fetch(api+name,{method:'POST',headers:{apikey:publishable,'Content-Type':'application/json'},body:JSON.stringify(body)});
  const error=res.ok?'':await res.text();
+ if(error.includes('deposit_locked'))throw Error('Lịch đã nhận cọc. Liên hệ tiệm để xử lý cọc trước khi đổi hoặc hủy.')
  if(error.includes('invalid_reward'))throw Error('Voucher không hợp lệ, đang được giữ hoặc không khớp số điện thoại.');
  if(error.includes('menu_changed'))throw Error('Giá hoặc thời lượng vừa đổi. Hãy tải lại trang.');
  if(error.includes('too_many_visits'))throw new Error('Mỗi số điện thoại được giữ tối đa 3 lịch sắp tới.');
@@ -99,7 +100,7 @@ function goStep(n){
  if(n===1)slots()
  if(n===2){
   const q=bag.quote()
-  $('#review').textContent=date.value.split('-').reverse().join('/')+'   ·   '+clock(+hour.value)+' – '+clock(+hour.value+q.time)+'\n'+q.rows.map((r,i)=>r.name+'  ·  '+roster[assignments.get(+hour.value)[i]-1].label).join('\n')
+  $('#review').textContent=date.value.split('-').reverse().join('/')+'   ·   '+clock(+hour.value)+' – '+clock(+hour.value+q.time)+'\n'+q.rows.map((r,i)=>clock(+hour.value+r.offset)+' · '+r.name+(r.shade?' / '+r.shade.name:'')+'  ·  '+roster[assignments.get(+hour.value)[i]-1].label).join('\n')
   totals()
  }
  updateBar()
@@ -140,14 +141,8 @@ async function slots(){
   const busy=await rpc('busy',{d:day});
   if(version!==requests)return;
   for(const start of freeTimes(day,q.time,[])){
-   let pos=start;const ids=[];
-   for(const row of q.rows){
-    const first=firstWorker[row.group],want=choices[row.id];
-    const worker=(want?[want]:[first,first+1]).find(w=>!busy.some(x=>x.worker===w&&pos<x.hi&&pos+row.time>x.lo));
-    if(!worker)break;
-    ids.push(worker);pos+=row.time;
-   }
-   if(ids.length===q.rows.length){assignments.set(start,ids);hour.add(new Option(clock(start),start))}
+   const ids=assignTeam(q.rows,start,busy,choices,firstWorker)
+   if(ids){assignments.set(start,ids);hour.add(new Option(clock(start),start))}
   }
   if(!hour.length){$('#retry').hidden=false;statusBox.textContent='Hết giờ phù hợp. Thử ngày khác hoặc đổi nhân viên.';return}
   hour.value=assignments.has(+prior)?prior:'';
@@ -170,6 +165,8 @@ function showVisits(){
   if(Date.parse(visit.day+'T'+clock(visit.start)+':00+07:00')>Date.now()){
    btn('Đổi lịch',()=>{
     editing=visit;choices={};date.value=visit.day;coupon.value=visit.promo;
+    shadeMap=Object.fromEntries(Object.entries(visit.colors||{}).filter(([,id])=>items[id]).map(([k,id])=>[k,items[id]]))
+    parallel=!!visit.parallel;$('#memo').value=visit.memo||''
     bag.replace(visit.ids);book();confirmSlot.textContent='Xác nhận đổi lịch';
    });
    btn('Hủy lịch',async()=>{
@@ -178,7 +175,7 @@ function showVisits(){
      if(!await rpc('cancel',{manage:visit.manage}))throw Error();
      visits=visits.filter(v=>v!==visit);persist();resetEdit();showVisits();slots();line.remove();
      panel('Đã hủy lịch',visit.note);
-    }catch{p.textContent='Không hủy được. Vui lòng thử lại. '+visit.note}
+    }catch(err){p.textContent=(err.message.includes('cọc')?err.message:'Không hủy được. Vui lòng thử lại.')+' '+visit.note}
    });
   }
   root.append(line);
@@ -186,6 +183,13 @@ function showVisits(){
    const labels={pending:'Chờ xác nhận',confirmed:'Đã xác nhận',cancel:'Đã hủy',active:'Đang làm',done:'Hoàn tất'};
    p.textContent=(labels[stage]||'Chưa xác định')+' · '+visit.note;
    if(!['pending','confirmed'].includes(stage))line.replaceChildren(p);
+   if(stage==='done')btn('Đánh giá',async()=>{
+    const stars=Number(prompt('Bạn chấm bao nhiêu sao từ 1 đến 5?','5'))
+    if(!Number.isInteger(stars)||stars<1||stars>5)return
+    const feedback=prompt('Chia sẻ với TeeHee (tùy chọn)','')
+    if(feedback===null)return
+    try{if(await rpc('review',{manage:visit.manage,stars,feedback}))line.textContent='Cảm ơn bạn · '+'★'.repeat(stars)}catch{alert('Chưa lưu được đánh giá.')}
+   })
   }).catch(()=>{p.textContent='Chưa đồng bộ · '+visit.note});
  }
 }
@@ -199,18 +203,36 @@ form.onsubmit=async e=>{
  const data={d:day,t:start,ids,staff_ids:workers,client_name:$('#client').value.trim(),client_phone:$('#phone').value,promo,manage:editing?.manage||null};
  sending=true;form.inert=true;confirmSlot.textContent='Đang lưu…';confirmSlot.disabled=true;$('#close').disabled=true;$('#bookingError').textContent='Đang lưu lịch…';
  try{
-  const result=await rpc('book',{...data,expected:q.total,minutes:q.time});
-  const note=day.split('-').reverse().join('/')+' · '+clock(start)+' – '+clock(start+q.time)+'\n'+q.rows.map((i,j)=>i.name+' · '+roster[workers[j]-1].label).join('\n')+'\n'+money(result.total)+' · Mã '+result.code.slice(0,8).toUpperCase();
-  visits=[{day,start,ids,promo,note,manage:result.manage},...visits.filter(v=>v.manage!==result.manage)];
+  const colors=Object.fromEntries(q.rows.filter(i=>i.shade).map(i=>[i.id,i.shade.id]))
+  const memo=$('#memo').value.trim(),photo=await privatePhoto($('#reference').files[0])
+  const advanced=memo||photo||q.together||Object.keys(colors).length||offers.length||editing
+  const result=await rpc(advanced?'plan':'book',{...data,expected:q.total,minutes:q.time,...(advanced?{options:{parallel:q.together,memo,photo,colors}}:{})});
+  const note=day.split('-').reverse().join('/')+' · '+clock(start)+' – '+clock(start+q.time)+'\n'+q.rows.map((i,j)=>clock(start+i.offset)+' · '+i.name+(i.shade?' / '+i.shade.name:'')+' · '+roster[workers[j]-1].label).join('\n')+'\n'+money(result.total)+' · Mã '+result.code.slice(0,8).toUpperCase();
+  visits=[{day,start,ids,promo,note,colors,parallel:q.together,memo,manage:result.manage},...visits.filter(v=>v.manage!==result.manage)];
   const ok=persist(),title=editing?'Đã đổi lịch':'Đã đặt lịch';
   resetEdit();coupon.value='';bag.clear();choices={};$('#client').value='';$('#phone').value='';
   panel(title,note+(ok?'\nMở Đặt lịch để xem, đổi hoặc hủy trên máy này.':'\nKhông lưu được trên máy. Hãy ghi lại mã lịch.'));
+  $('#memo').value=$('#reference').value=''
+  const deposit=Math.min(bankInfo.amount||0,result.total)
+  if(deposit){
+   const ref='COC'+result.code.slice(0,8).toUpperCase()
+   $('#advance').innerHTML='<strong>Cọc tùy chọn · '+money(deposit)+'</strong>'+qrImage(vietQR(bankInfo.bin,bankInfo.account,deposit*1000,ref))
+   const info=document.createElement('p')
+   info.textContent=bankInfo.recipient+' · '+bankInfo.account+' · '+ref+' · Chỉ chuyển một lần. Chờ tiệm xác nhận.'
+   $('#advance').append(info)
+  }
  }catch(err){if(err.message.includes('Khung giờ')){hour.value='';goStep(1)}else{$('#bookingError').textContent=err.message;$('#bookingError').scrollIntoView({block:'center'})}}
  finally{sending=false;form.inert=false;confirmSlot.textContent=editing?'Xác nhận đổi lịch':'Xác nhận đặt lịch';$('#close').disabled=false;updateBar()}
 };
 modal.addEventListener('cancel',e=>{if(sending)e.preventDefault()});
 renderBag();
-rpc('menu',{}).then(({staff,catalog})=>{
+rpc('menu',{}).then(({staff,catalog,brand={},bank={},bundles:deals=[]})=>{
+ bankInfo=bank;offers=deals
+ if(offers.length)$('.paths [href="#combos"] small').textContent='Giảm đến '+Math.max(15,...offers.map(b=>b.rate))+'%'
+ $('#announcement').textContent=[brand.promo,brand.info].filter(Boolean).join(' · ')
+ $('#announcement').hidden=!$('#announcement').textContent
+ if(/^https:\/\//.test(brand.banner)){slides[0][0]=brand.banner;$('#cover').src=brand.banner;film.hidden=true;pause.hidden=true}
+ if(/^https:\/\//.test(brand.logo)){const logo=new Image();logo.alt='TeeHee';logo.src=brand.logo;logo.height=40;$('header .logo').replaceChildren(logo)}
  roster=staff;
  for(const c of catalog){
   if(!items[c.id]){
@@ -221,10 +243,11 @@ rpc('menu',{}).then(({staff,catalog})=>{
     item.desc=c.nail_section==='hand'?'Chăm sóc tay':'Chăm sóc chân';
    }else if(c.kind==='nail')gallery.unshift(item);else care.push(item);
   }
-  Object.assign(items[c.id],{name:c.label,tag:c.tag||items[c.id].tag,src:c.photo||items[c.id].src,cost:c.price,time:c.minutes,price:money(c.price)});
+  Object.assign(items[c.id],{accepts:c.accepts_color,fee:c.shade_fee,name:c.label,tag:c.tag||items[c.id].tag,src:c.photo||items[c.id].src,cost:c.price,time:c.minutes,price:money(c.price)});
  }
  // Restore saved IDs that only exist in the remote menu.
  bag=createBag(items,()=>renderBag());
+ for(const deal of offers)packages.unshift([deal.label,deal.ids.map(id=>items[id])])
  menuReady=true;
  $('#filters [aria-pressed="true"]')?.click();
  $('#careFilter [aria-pressed="true"]')?.click();
@@ -249,6 +272,10 @@ $('#lookup').onclick=async()=>{
   cardPass.value=''
   if(!member){clubResult.textContent='Không tìm thấy thẻ. Vui lòng kiểm tra mã.';return}
   clubResult.innerHTML=membership(member)
+  if(member.scan_id){
+   const link=new URL('admin.html',location.href);link.hash='member-'+member.scan_id
+   clubResult.insertAdjacentHTML('beforeend',qrImage(link.href)+'<small>Đưa mã này cho nhân viên TeeHee quét.</small>')
+  }
   const info=document.createElement('p')
   info.textContent=member.codes.length?'Voucher khả dụng':member.balance>=100?'Bạn có thể đổi quà tại quầy.':'Chưa có voucher khả dụng.'
   clubResult.append(info)

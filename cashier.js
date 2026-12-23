@@ -6,24 +6,13 @@ function merchant(){
   return m&&banks[m.bin]&&/^\d{6}$/.test(m.bin)&&/^\d{4,19}$/.test(m.account)?m:null
  }catch{return null}
 }
-function vietQR(bin,account,amount,reference){
- const field=(id,value)=>id+String(value.length).padStart(2,'0')+value
- const receiver=field('00',bin)+field('01',account)
- const provider=field('00','A000000727')+field('01',receiver)+field('02','QRIBFTTA')
- const data='000201010212'+field('38',provider)+'5303704'+field('54',String(amount))+'5802VN'+field('62',field('08',reference))+'6304'
- let crc=65535
- for(const c of data){
-  crc^=c.charCodeAt(0)<<8
-  for(let i=0;i<8;i++)crc=((crc<<1)^((crc&32768)?0x1021:0))&65535
- }
- return data+crc.toString(16).padStart(4,'0').toUpperCase()
-}
 const receiptNo=id=>'TH'+id.replaceAll('-','').slice(0,12).toUpperCase()
 const localDay=t=>new Date(Date.parse(t)+25200000).toISOString().slice(0,10)
 const paymentName=method=>method==='cash'?'Tiền mặt':'Chuyển khoản'
 function registerView(dates){
  const receipts=(db.receipts||[]).filter(r=>dates.includes(localDay(r.paid_at)))
- const total=method=>money(receipts.filter(r=>!method||r.method===method).reduce((a,r)=>a+r.total,0))
+ const advances=(db.ops||[]).filter(o=>dates.includes(o.day)&&['deposit','refund'].includes(o.kind)).reduce((s,o)=>s+(o.kind==='refund'?-o.amount:o.amount),0)
+ const total=method=>money(receipts.filter(r=>!method||r.method===method).reduce((a,r)=>a+r.total-(db.details?.[r.visit]?.paid||0),method==='cash'?0:advances))
  $('#stats').innerHTML=[['Đã thu',total()],['Tiền mặt',total('cash')],['Chuyển khoản',total('transfer')]].map(([s,v])=>`<div>${s}<strong>${v}</strong></div>`).join('')
  const waiting=db.visits.filter(v=>v.stage==='active'&&!v.cancelled)
  const m=merchant()
@@ -103,23 +92,25 @@ function checkout(v){
 }
 function showQuote(q,p){
  $('#sale').hidden=true
- const m=merchant(),transfer=p.method==='transfer'&&q.total>0
+ const deposit=q.deposit||0,due=q.total-deposit
+ const m=merchant(),transfer=p.method==='transfer'&&due>0
  const ref=receiptNo(p.receipt)
  $('#payment').innerHTML=`<div class="slip">${saleLines(q.lines)}
  <div class="billLine"><span>Giảm thêm và voucher tại quầy</span><b>−${money(q.discount)}</b></div>
- <div class="billLine"><strong>Cần thu</strong><strong>${money(q.total)}</strong></div></div>
+ ${deposit?'<p>Đã nhận cọc · '+money(deposit)+'</p>':''}
+ <div class="billLine"><strong>Cần thu</strong><strong>${money(due)}</strong></div></div>
  ${transfer?(m?`<div class="qrPanel"><div id="payQR"></div><b>${esc(banks[m.bin])} · ${m.account}</b><br>${esc(m.recipient)}<br>${ref}</div>`:'<p>Chưa cấu hình VietQR. Có thể nhận chuyển khoản thủ công hoặc cài đặt trong tab Thu ngân.</p>'):''}
  <p>${transfer?'Kiểm tra tiền đã vào tài khoản. VietQR không tự xác nhận giao dịch.':'Hình thức · '+paymentName(p.method)}</p>
  <div class="counter"><button id="backSale">← Chỉnh sửa</button><button class="primary" id="settleSale">Xác nhận đã thu</button></div>`
  if(transfer&&m){
   const qr=qrcode(0,'M')
-  qr.addData(vietQR(m.bin,m.account,q.total*1000,ref),'Byte');qr.make()
+  qr.addData(vietQR(m.bin,m.account,due*1000,ref),'Byte');qr.make()
   $('#payQR').innerHTML=qr.createSvgTag({cellSize:5,margin:20,scalable:true})
  }
  sheet.scrollTop=0
  $('#backSale').onclick=()=>{$('#payment').replaceChildren();$('#sale').hidden=false;$('#notice').textContent=''}
  $('#settleSale').onclick=()=>{
-  if(confirm('Xác nhận đã nhận '+money(q.total)+' · '+paymentName(p.method)+'? Phiếu đã thu không thể sửa.'))request({...p,op:'settle',expected:q.total})
+  if(confirm('Xác nhận đã nhận '+money(due)+' · '+paymentName(p.method)+'? Phiếu đã thu không thể sửa.'))request({...p,op:'settle',expected:q.total,deposit})
  }
 }
 function showReceipt(r){
@@ -128,6 +119,7 @@ function showReceipt(r){
  <p>${esc(r.customer)} · ${paymentName(r.method)}</p>${saleLines(r.lines)}
  <div class="billLine"><span>Giảm tại quầy</span><b>−${money(r.discount)}</b></div>
  <div class="billLine"><strong>Đã thu</strong><strong>${money(r.total)}</strong></div>
+ ${db.details?.[r.visit]?.paid?'<p>Đã bao gồm cọc chuyển khoản '+money(db.details[r.visit].paid)+'</p>':''}
  <small>${r.phone?'Tích lũy '+Math.floor(r.total/10)+' điểm · ':''}Cảm ơn bạn đã ghé TeeHee!</small></div>
  <button class="primary" id="printBill">In / Lưu PDF</button>`)
  $('#printBill').onclick=()=>window.print()

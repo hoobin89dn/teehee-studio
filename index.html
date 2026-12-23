@@ -2,6 +2,7 @@
 <html lang="vi"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="theme-color" content="#501326"><link rel="stylesheet" href="club.css?v=41"><title>TeeHee Studio — Nails, Spa & Gội đầu dưỡng sinh</title>
 <link rel="stylesheet" href="style.css?v=42"><link rel="stylesheet" href="reservation.css?v=41">
+<link rel="manifest" href="index.webmanifest"><link rel="apple-touch-icon" href="icon192.png"><link rel="stylesheet" href="studio5.css?v=50">
 <body id="home"><div id="progress"></div>
 <header><a class="logo" href="#home">TeeHee<small>STUDIO</small></a>
 <nav><a href="#home">Trang chủ</a><a href="#nails">Nails</a><a href="#studio">Thử nail</a><a href="#care">Spa & Gội đầu</a><a href="#prices">Bảng giá</a></nav>
@@ -17,7 +18,7 @@
 <div id="slides" aria-label="Dịch vụ nổi bật"><button aria-label="Nail"></button><button aria-label="Spa"></button><button aria-label="Gội đầu"></button></div>
 <div class="control"><button id="pause" aria-label="Tạm dừng video" hidden>Ⅱ</button><button id="prev" aria-label="Ảnh trước">←</button><button aria-label="Ảnh tiếp">→</button></div>
 </section>
-<div class="paths" aria-label="Khám phá dịch vụ">
+<aside id="announcement" hidden></aside><div class="paths" aria-label="Khám phá dịch vụ">
 <a href="#nails"><img src="nails/hand-0.jpg" alt=""><span>Nail<small>Tay · Chân · Màu</small></span></a>
 <a href="#care" data-kind-link="spa"><img src="6.jpg" alt=""><span>Spa<small>Chăm sóc da</small></span></a>
 <a href="#care" data-kind-link="hair"><img src="7.jpg" alt=""><span>Gội đầu<small>Dưỡng sinh</small></span></a>
@@ -80,16 +81,16 @@
 <a href="#studio"><svg viewBox="0 0 24 24"><path d="M10 2Q11 12 20 12Q11 13 10 22Q9 13 1 12Q9 11 10 2ZM20 1V7M17 4H23"/></svg>Thử nail</a>
 <a href="#care"><svg viewBox="0 0 24 24"><path d="M12 20Q3 19 2 9Q10 10 12 20Q14 10 22 9Q21 19 12 20M7 11Q7 7 12 3Q17 7 17 11"/></svg>Spa</a>
 <button data-book><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M3 10h18M8 3v4M16 3v4"/></svg>Đặt lịch<b class="qty" hidden></b></button></div>
-<dialog aria-labelledby="title"><button id="close" aria-label="Đóng">×</button><img id="photo" alt=""><div class="inner"><h2 id="title"></h2><p id="desc"></p><ol id="steps"></ol><button id="tryNow">Thử trên tay mình ↗</button><button id="choose" class="cta">Thêm vào giỏ ↗</button>
+<dialog aria-labelledby="title"><button id="close" aria-label="Đóng">×</button><img id="photo" alt=""><div class="inner"><h2 id="title"></h2><p id="desc"></p><div id="advance"></div><ol id="steps"></ol><button id="tryNow">Thử trên tay mình ↗</button><button id="choose" class="cta">Thêm vào giỏ ↗</button>
 <form hidden id="reservation">
 <div id="journey"><button type="button">Dịch vụ</button><button type="button">Ngày giờ</button><button type="button">Xác nhận</button></div>
 <div class="pane">
 <details id="pastBookings" hidden><summary>Lịch của tôi</summary><div id="visits"></div></details>
-<div id="cartRows"></div>
+<div id="cartRows"></div><div id="customize"></div>
 <p id="privacy" class="fine" hidden>Ảnh thử chỉ hiển thị trên máy. Giá dựa trên mẫu đang chọn.</p>
 <div id="kinds"><button type="button" data-kind="nail" aria-pressed="true">Nail</button><button type="button" data-kind="spa" aria-pressed="false">Spa</button><button type="button" data-kind="hair" aria-pressed="false">Gội đầu</button></div>
 <div class="nailTabs" id="bookSections" role="group" aria-label="Dịch vụ Nails"></div>
-<p class="fine">Chọn nhiều dịch vụ theo thứ tự muốn làm. Chạm lại để bỏ chọn. Mỗi mẫu sơn được tính giá riêng.</p>
+<p class="fine">Chọn nhiều dịch vụ theo thứ tự muốn làm. Chạm lại để bỏ chọn. Chọn màu trong dòng sơn gel để áp dụng giá đi kèm. Mẫu thêm riêng tính trọn giá.</p>
 <div id="picks" tabindex="0" aria-label="Danh sách dịch vụ" role="region"></div><p id="menuNotice" role="status"></p>
 <label id="serviceLabel">Chọn nhanh trong mục này<select id="service"></select></label>
 <button type="button" id="suggestion" hidden></button>
@@ -113,6 +114,8 @@
 <label>Họ tên<input id="client" autocomplete="name" required minlength="2" maxlength="80"></label>
 <label>Số điện thoại<input type="tel" id="phone" inputmode="numeric" autocomplete="tel" required pattern="0[0-9]{9}" placeholder="10 chữ số, bắt đầu bằng 0"></label>
 <p class="fine">TeeHee lưu thông tin để phục vụ lịch hẹn. Bạn có thể đổi hoặc hủy trên máy này trước giờ hẹn.</p>
+<label>Ghi chú cho tiệm<textarea id="memo" maxlength="500" placeholder="Ví dụ: Giữ móng ngắn, dáng vuông mềm"></textarea></label>
+<label>Ảnh mẫu cho tiệm (tùy chọn)<input type="file" id="reference" accept="image/jpeg,image/png,image/webp"></label>
 <label>Mã ưu đãi<input id="coupon" autocomplete="off" maxlength="30" placeholder="TEEHEE, TH-… hoặc TV-…"></label>
 <p id="feedback" role="status"></p>
 <div id="total" aria-live="polite"></div>
@@ -121,4 +124,4 @@
 <button class="cta" id="nextStep" type="button">Chọn giờ →</button>
 <button class="cta" id="confirm" hidden>Xác nhận đặt lịch</button></div>
 </form></div></dialog>
-<script src="club.js?v=41"></script><script src="looks.js?v=41"></script><script src="booking.js?v=43"></script><script src="app.js?v=41"></script><script src="studio.js?v=41"></script><script src="cart.js?v=43"></script><script src="appointments.js?v=43"></script></body></html>
+<script src="club.js?v=41"></script><script src="looks.js?v=41"></script><script src="vendor/qrcode.js"></script><script src="studio5.js?v=50"></script><script src="booking.js?v=50"></script><script src="app.js?v=41"></script><script src="studio.js?v=41"></script><script src="cart.js?v=50"></script><script src="appointments.js?v=50"></script></body></html>

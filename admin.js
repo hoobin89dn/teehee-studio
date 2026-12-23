@@ -20,6 +20,7 @@ const states={pending:'Chờ xác nhận',confirmed:'Đã xác nhận',active:'�
 let db,key='',tab=0,timer,seq=0
 let session=false
 function logout(){
+ moduleName='';$('#workspace').replaceChildren()
  queue='all';alerts=null;displayAlerts([]);alerts=null;$('#offline').textContent='';$('#scope').textContent=''
  if(session&&key)fetch(api+'logout',{method:'POST',headers:{apikey:publishable,'Content-Type':'application/json'},body:JSON.stringify({k:key}),keepalive:true}).catch(()=>{})
  closeSheet();$('#count').textContent='';$('#filters').replaceChildren()
@@ -37,10 +38,16 @@ async function request(p={op:'read'},background=false){
   if(seq!==current)return
   if(!r.ok){
    if(value.code==='42501'){logout();$('#msg').textContent='Khóa không đúng.';return}
-   throw Error(value.message)
+   throw Error(value.code==='23505'?'stale':value.message)
   }
   if(p.op==='quote'){$('#msg').textContent='';showQuote(value,p);return}
   db=value;syncPending=false
+  if(p.op==='studio')closeSheet()
+  if(!background&&p.op==='read'&&login.hidden===false){moduleName=location.hash==='#office'?'board':'';if(db.access==='tech'||db.access==='cashier')tab=0}
+  if(!background&&location.hash.startsWith('#member-')&&db.scan?.[location.hash.slice(8)]){
+   tab=1;filter='all';find.value=db.scan[location.hash.slice(8)]
+   history.replaceState(null,'',location.pathname)
+  }
   displayAlerts(Object.values(db.activity||{}).filter(a=>!a.seen&&!a.archived).map(a=>a.revision))
   if(['reminded','unmark'].includes(p.op))closeSheet()
   login.hidden=true;main.hidden=$('#exit').hidden=false
@@ -69,7 +76,7 @@ async function request(p={op:'read'},background=false){
   }
   if(p.op==='note'||p.op==='reward'){profile(p.phone);$('#notice').textContent=p.op==='note'?'Đã lưu ghi chú':'Đã đổi điểm. Voucher mới ở đầu danh sách.'}
  }catch(e){
-  if(seq===current)$(sheet.open?'#notice':'#msg').textContent=({already_paid:'Đã ghi nhận phiếu này. Vui lòng kiểm tra sổ thu.',sale_changed:'Số tiền thay đổi. Tính lại trước khi thu.',sale_invalid:'Kiểm tra các khoản thu và giảm giá.',invalid_reward:'Voucher không hợp lệ, đã dùng hoặc chưa đủ điều kiện.',invalid_gift:'Kiểm tra mã voucher và hạn dùng.',duplicate_code:'Mã đã tồn tại. Hãy chọn mã khác.',customer_exists:'Số điện thoại đã có hồ sơ. Hãy tìm theo số này.',customer_archived:'Khách đang ở mục Đã xóa. Hãy khôi phục hồ sơ cũ.',invalid_customer:'Kiểm tra họ tên và số điện thoại.',changed:'Có thay đổi từ nơi khác. Đóng và làm mới trước khi sửa.',service_invalid:'Kiểm tra tên, đường dẫn ảnh HTTPS và thời lượng chia hết cho 5.',points_changed:'Số dư đã thay đổi. Hãy làm mới.',shift:'Ca không hợp lệ hoặc vướng lịch đã đặt.',stale:'Lịch đã thay đổi. Hãy làm mới.',photo:'Kiểm tra tên và URL ảnh HTTPS.'})[e.message]||'Không thể đồng bộ. Hãy làm mới để kiểm tra.'
+  if(seq===current)$(sheet.open?'#notice':'#msg').textContent=({deposit_locked:'Hãy đối chiếu và hoàn cọc trước khi đổi hoặc hủy.',restricted:'Tài khoản chưa được cấp quyền.',invalid_account:'Kiểm tra tên tài khoản và mật khẩu (12 ký tự trở lên).',stock:'Không đủ tồn kho.',invalid:'Kiểm tra dữ liệu hoặc giờ đã qua.',menu_changed:'Giá hoặc thời lượng đã thay đổi.',already_paid:'Đã ghi nhận phiếu này. Vui lòng kiểm tra sổ thu.',sale_changed:'Số tiền thay đổi. Tính lại trước khi thu.',sale_invalid:'Kiểm tra các khoản thu và giảm giá.',invalid_reward:'Voucher không hợp lệ, đã dùng hoặc chưa đủ điều kiện.',invalid_gift:'Kiểm tra mã voucher và hạn dùng.',duplicate_code:'Mã đã tồn tại. Hãy chọn mã khác.',customer_exists:'Số điện thoại đã có hồ sơ. Hãy tìm theo số này.',customer_archived:'Khách đang ở mục Đã xóa. Hãy khôi phục hồ sơ cũ.',invalid_customer:'Kiểm tra họ tên và số điện thoại.',changed:'Có thay đổi từ nơi khác. Đóng và làm mới trước khi sửa.',service_invalid:'Kiểm tra tên, đường dẫn ảnh HTTPS và thời lượng chia hết cho 5.',points_changed:'Số dư đã thay đổi. Hãy làm mới.',shift:'Ca không hợp lệ hoặc vướng lịch đã đặt.',stale:'Lịch đã thay đổi. Hãy làm mới.',photo:'Kiểm tra tên và URL ảnh HTTPS.'})[e.message]||'Không thể đồng bộ. Hãy làm mới để kiểm tra.'
  }finally{if(seq===current)sheet.inert=main.inert=login.inert=false}
 }
 const username=$('#username'),alternate=$('#alternate')
@@ -109,24 +116,27 @@ $('#exit').onclick=logout
 $('#sync').onclick=()=>request()
 window.addEventListener('pagehide',logout)
 const tabs=[...$('#tabs').children]
-tabs.forEach((b,i)=>b.onclick=()=>{tab=i;queue='all';filter='all';subgroup=gelStyle='';find.value='';sort.replaceChildren();draw();window.scrollTo(0,0);if(tab===1||tab===4)pollAlerts()})
+tabs.forEach((b,i)=>b.onclick=()=>{moduleName='';tab=i;queue='all';filter='all';subgroup=gelStyle='';find.value='';sort.replaceChildren();draw();window.scrollTo(0,0);if(tab===1||tab===4)pollAlerts()})
 day.onchange=mode.onchange=worker.onchange=find.oninput=draw
 function appointment(v,actions){
  let pos=v.start_at
  const lines=v.services.map((id,i)=>{
-  const t=clock(pos);pos+=v.parts[i]
-  return t+' · '+esc(db.catalog[id].label)+' / '+esc(db.staff[v.workers[i]-1].label)
+  const t=clock(v.start_at+(db.details?.[v.id]?.offsets_min[i]??(pos-v.start_at)));pos+=v.parts[i]
+  return t+' · '+esc(db.catalog[id].label)+shadeName(v,id)+' / '+esc(db.staff[v.workers[i]-1].label)
  })
  const bill=db.receipts?.find(r=>r.visit===v.id)
  const a=activity(v)
  const next={pending:['confirmed','Xác nhận'],confirmed:['active','Bắt đầu'],active:['done','Thanh toán']}[v.stage]
  const button=(stage,title)=>`<button data-id="${v.id}" data-stage="${stage}">${title}</button>`
  return `<article><small>${a.seen===false?'● Mới · ':''}${shortDate(v.day)} · ${v.cancelled?states.cancel:states[v.stage]}</small><div class="row"><strong>${esc(v.customer)}</strong><a href="tel:${v.phone}">${v.phone}</a></div>${lines.join('<br>')}<p>${money(v.total)} · #${v.id.slice(0,8)}</p>
+ ${visitExtra(v,actions)}
  ${a.reminded?'<small>✓ Đã nhắc Zalo · '+stamp(a.reminded)+'</small>':''}
  ${actions&&!a.archived&&next&&!v.cancelled?`<nav>${v.stage==='pending'||v.day<=today()?button(...next):''}${v.stage!=='active'?button('cancel','Hủy lịch'):''}</nav>`:''}${actions&&bill?`<button data-pos="${bill.id}">Xem phiếu thu</button>`:''}${actions?visitTools(v):''}</article>`
 }
 function draw(){
  if(!db)return
+ mode.hidden=false
+ if(office())return
  tabs.forEach((b,i)=>b.setAttribute('aria-pressed',tab===i))
  $('#queues').hidden=tab!==0
  const special=tab===0&&queue!=='all'
@@ -457,7 +467,7 @@ function visitTools(v){
  return `<div class="visitActions">
  ${upcoming(v)?action('zalo',a.reminded?'Xem nhắc Zalo':'Nhắc qua Zalo'):''}
  ${a.seen===false?action('seen','Đã xem'):''}
- ${v.stage!=='active'?action('archive','Xóa hẹn'):''}</div>`
+ ${db.access!=='cashier'&&v.stage!=='active'?action('archive','Xóa hẹn'):''}</div>`
 }
 async function runVisitTask(id,op){
  const v=db.visits.find(v=>v.id===id)
@@ -500,6 +510,7 @@ function composeZalo(v){
  $('#markZalo').onclick=()=>request({op:a.reminded?'unmark':'reminded',id:v.id,revision:a.revision})
 }
 function selectQueue(name){
+ moduleName=''
  queue=name;tab=0;window.scrollTo(0,0);draw();request()
 }
 $('#queuesBar').onclick=e=>{if(e.target.dataset.queue)selectQueue(e.target.dataset.queue)}
@@ -522,6 +533,10 @@ function displayAlerts(ids){
  document.title=(ids.length?'('+ids.length+') ':'')+pageTitle
  if(fresh&&'Notification' in window&&Notification.permission==='granted'){
   try{
+   if(navigator.serviceWorker?.controller){
+    navigator.serviceWorker.ready.then(r=>r.showNotification('TeeHee · Lịch mới',{body:'Chạm để mở quản trị',tag:'teehee-bookings'})).catch(()=>{})
+    return
+   }
    const n=new Notification('TeeHee · Có lịch mới hoặc đổi giờ',{body:'Mở quản trị để xem lịch hẹn.',tag:'teehee-bookings'})
    n.onclick=()=>{window.focus();n.close();if(db&&!sheet.open&&!main.inert)selectQueue('new')}
   }catch{$('#offline').textContent='Thông báo chỉ hiển thị trong quản trị.'}
