@@ -51,8 +51,8 @@ function detail(id){
  const i=items[id];
  $('#photo').src=i.src;$('#photo').alt=i.name;
  $('#steps').innerHTML=(i.steps||[]).map(step=>`<li>${step}</li>`).join('');
- const existing=bag.quote().rows.find(row=>row.group===groupOf(i));
- $('#choose').textContent=existing?(existing.id===id?'Xem trong giỏ':'Thay '+existing.name):'Thêm vào giỏ ↗';
+ const existing=bag.quote().rows.some(row=>row.id===id);
+ $('#choose').textContent=existing?'Xem trong giỏ':'Thêm vào giỏ ↗';
  panel(i.name,meta(i)+'\n'+i.desc,'detail');
 }
 let currentOffer,offerTimer,offerVersion=0
@@ -110,9 +110,9 @@ function renderBag(){
  service.value='';totals();
 }
 function book(){
- const nail=bag.quote().rows.find(i=>i.group==='nail');
- if(nail){
-  document.querySelector("#kinds [data-kind=nail]").click();
+ const nail=bag.quote().rows.at(-1);
+ if(nail)document.querySelector('#kinds [data-kind='+nail.group+']').click();
+ if(nail?.group==='nail'){
   selectSection(nail.section||'color');
  }
  initSchedule();
@@ -128,7 +128,7 @@ function addLook(id){
 }
 $('#close').onclick=()=>modal.close();
 $('#choose').onclick=()=>{bag.add(detailId);book()};
-service.onchange=()=>{if(service.value!=='')bag.add(Number(service.value))};
+service.onchange=()=>{if(service.value!=='')bag.toggle(Number(service.value))};
 date.onchange=()=>{hour.value='';slots()};coupon.oninput=totals;
 $('#continue').onclick=()=>modal.close();
 document.addEventListener('click',e=>{
@@ -143,8 +143,6 @@ document.addEventListener('click',e=>{
  else if(btn.id==='browse'){modal.close();$('#combos').scrollIntoView()}
  else if('set' in data){
   const list=packages[data.set][1];
-  if(bag.quote().rows.some(i=>!list.some(row=>row.id===i.id))&&
-     !window.confirm('Thay các dịch vụ đang chọn bằng combo này?'))return;
-  bag.replace(list.map(i=>i.id));book();
+  bag.replace([...bag.quote().rows,...list].map(i=>i.id));book();
  }
 });

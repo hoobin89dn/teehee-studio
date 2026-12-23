@@ -19,12 +19,15 @@ const cheap=createBag([{id:0,tag:'basic',cost:99,time:30}])
 cheap.add(0);assert.equal(cheap.quote(voucher).valid,false)
 bag.add(0);assert.equal(bag.quote().total,688);
 assert.equal(bag.quote().time,180);
-bag.add(3);assert.equal(bag.quote().rows.length,3);
-assert.equal(createBag(items).quote().time,225);
+bag.add(3);bag.add(3);assert.equal(bag.quote().rows.length,4);
+assert.equal(bag.quote().total,943);
+assert.equal(createBag(items).quote().time,270);
+bag.toggle(3);assert.equal(bag.quote().total,688);
+bag.toggle(3);bag.remove(0);assert.equal(bag.quote().time,225);
 bag.replace([0]);assert.equal(bag.quote(' teehee ').total,190);
 assert.equal(bag.quote('SAI').valid,false);
 data.set('teehee-bag-v23','[0,3,-1,null,900]');
-assert.equal(createBag(items).quote().total,300);
+assert.equal(createBag(items).quote().total,500);
 const now=new Date(2030,1,3,9,0);
 const slots=availableSlots('2030-02-03',180,now);
 assert.equal(slots[0],'09:30');assert.equal(slots.at(-1),'17:00');

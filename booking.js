@@ -1,4 +1,4 @@
-// Amounts are in thousands of VND. One appointment has one slot per category.
+// Amounts are in thousands of VND. Services run sequentially in selection order.
 const treatmentData = [
  ['Spa chăm sóc da','spa',390,75,'Cho những ngày bạn muốn làm sạch da và nghỉ ngơi nhẹ nhàng.', ['Làm sạch da','Tẩy tế bào chết dịu nhẹ','Đắp mặt nạ','Dưỡng ẩm và chống nắng']],
  ['Gội đầu dưỡng sinh','hair',220,60,'Dành cho bạn muốn thư giãn da đầu và chăm sóc mái tóc.', ['Làm ướt và gội sạch','Massage da đầu','Ủ dưỡng tóc','Sấy tạo kiểu nhẹ']],
@@ -32,9 +32,9 @@ function quoteRows(list,code='',offer,day){
 }
 
 function createBag(items,onChange){
- const key='teehee-bag-v23', selected=new Map();
+ const key='teehee-bag-v23', selected=new Set();
  const valid=id=>Number.isInteger(id)&&groupOf(items[id]);
- const put=id=>{if(valid(id))selected.set(groupOf(items[id]),id)};
+ const put=id=>{if(valid(id))selected.add(id)};
  try{
   const saved=JSON.parse(localStorage.getItem(key)||'[]');
   if(Array.isArray(saved))saved.forEach(put);
@@ -47,10 +47,8 @@ function createBag(items,onChange){
  return {
   add(id){if(valid(id)){put(id);changed()}},
   replace(ids){selected.clear();ids.forEach(put);changed()},
-  remove(id){
-   const key=groupOf(items[id]);
-   if(selected.get(key)===id){selected.delete(key);changed()}
-  },
+  remove(id){if(selected.delete(id))changed()},
+  toggle(id){if(valid(id)){if(!selected.delete(id))put(id);changed()}},
   clear(){selected.clear();changed()},
   quote(code,offer,day){return quoteRows([...selected.values()].map(id=>items[id]),code,offer,day)}
  };

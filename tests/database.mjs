@@ -1,5 +1,14 @@
 import assert from 'node:assert/strict'
 import {db,q} from './test-db.mjs'
+const multi=(ids,workers,total,time)=>q(`teehee_book(current_date+3,600,array[${ids}],array[${workers}],'Demo','0900000000','',null,${total},${time})`)
+await assert.rejects(multi([52,52],[1,1],60,30),/invalid/)
+await assert.rejects(multi([52,53],[1],80,35),/invalid/)
+await db.exec('begin')
+assert.equal((await multi([52,53,57],[1,1,1],110,50)).total,110)
+await assert.rejects(multi([54],[1],150,45),{code:'23505'})
+await db.exec('rollback; begin')
+assert.equal((await multi([52,53,46,47],[1,1,3,5],586,170)).total,586)
+await db.exec('rollback')
 const res=(t,w=1,m='null')=>q("teehee_reserve(current_date+2,"+t+",array[0,46,47],array["+w+",3,5],'Demo','0900000000','',"+m+")")
 const a=await res(540);assert.equal(a.total,671)
 await assert.rejects(res(570),{code:'23505'})

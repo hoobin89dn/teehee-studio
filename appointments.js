@@ -62,8 +62,8 @@ for(const root of document.querySelectorAll('.nailTabs'))root.onclick=e=>{
 function renderPicks(){
  $('#bookSections').hidden=kind!=='nail'
  const list=items.filter(i=>groupOf(i)===kind&&(kind!=='nail'||(i.section||'color')===nailSection))
- service.innerHTML='<option value="">Chọn dịch vụ…</option>'+list.map(i=>`<option value="${i.id}">${i.name} · ${i.price}</option>`).join('')
  const selected=bag.quote().rows.map(i=>i.id)
+ service.innerHTML='<option value="">Chọn dịch vụ…</option>'+list.map(i=>`<option value="${i.id}">${selected.includes(i.id)?'✓ Bỏ · ':''}${i.name} · ${i.price}</option>`).join('')
  $('#picks').innerHTML=list.map(i=>
   `<button type="button" data-pick="${i.id}" aria-pressed="${selected.includes(i.id)}"><img loading="lazy" alt="" src="${i.src}"><b>${i.name}</b><small>${money(i.cost)} · ${i.time}′</small></button>`).join('')
 }
@@ -75,13 +75,13 @@ $('#kinds').onclick=e=>{
 }
 $('#picks').onclick=e=>{
  const b=e.target.closest('[data-pick]')
- if(b){bag.add(+b.dataset.pick);$('#picks [data-pick="'+b.dataset.pick+'"]').focus({preventScroll:true})}
+ if(b){bag.toggle(+b.dataset.pick);$('#picks [data-pick="'+b.dataset.pick+'"]').focus({preventScroll:true})}
 }
 function updateBar(){
  const q=bookingQuote()
- $('#amount').innerHTML=`<small>${q.rows.length?'Tạm tính · '+q.time+' phút':'Chưa chọn dịch vụ'}</small><b>${money(q.total)}</b>`
- $('#menuNotice').textContent=menuReady?'':'Đang tải bảng giá…'
- $('#nextStep').disabled=!q.rows.length||!menuReady||(step===1&&!hour.value)
+ $('#amount').innerHTML=`<small>${q.rows.length?q.rows.length+' dịch vụ · '+q.time+' phút':'Chưa chọn dịch vụ'}</small><b>${money(q.total)}</b>`
+ $('#menuNotice').textContent=!menuReady?'Đang tải bảng giá…':q.time>660?'Tổng thời gian vượt 11 giờ mở cửa. Hãy tách thành hai lịch.':''
+ $('#nextStep').disabled=!q.rows.length||q.time>660||!menuReady||(step===1&&!hour.value)
  confirmSlot.disabled=!q.valid||!hour.value||!assignments.has(+hour.value)||sending||step!==2
  journey.forEach((b,i)=>{b.disabled=i>step;b.setAttribute('aria-current',i===step?'step':'false')})
 }
@@ -128,10 +128,10 @@ $('#times').onclick=e=>{
 async function slots(){
  const version=++requests,q=bookingQuote(),day=date.value,prior=hour.value;
  hour.replaceChildren();assignments.clear();drawDates();$('#times').replaceChildren();$('#retry').hidden=true;updateBar()
- team.innerHTML=q.rows.map(row=>`<label>${row.name}<select data-group="${row.group}"><option value="0">Tự chọn nhân viên còn trống</option>${[0,1].map(j=>`<option value="${firstWorker[row.group]+j}">${roster[firstWorker[row.group]+j-1]?.label||categories[row.group]}</option>`).join('')}</select></label>`).join('');
+ team.innerHTML=q.rows.map(row=>`<label>${row.name}<select data-service="${row.id}"><option value="0">Tự chọn nhân viên còn trống</option>${[0,1].map(j=>`<option value="${firstWorker[row.group]+j}">${roster[firstWorker[row.group]+j-1]?.label||categories[row.group]}</option>`).join('')}</select></label>`).join('');
  for(const select of team.children){
-  const el=select.querySelector('select');el.value=choices[el.dataset.group]||0;
-  el.onchange=()=>{choices[el.dataset.group]=+el.value;slots()};
+  const el=select.querySelector('select');el.value=choices[el.dataset.service]||0;
+  el.onchange=()=>{choices[el.dataset.service]=+el.value;slots()};
  }
  if(!q.rows.length||!day||!date.validity.valid){statusBox.textContent='Chọn ngày trong 90 ngày tới.';return}
  statusBox.textContent='Đang kiểm tra giờ trống…';
@@ -142,7 +142,7 @@ async function slots(){
   for(const start of freeTimes(day,q.time,[])){
    let pos=start;const ids=[];
    for(const row of q.rows){
-    const first=firstWorker[row.group],want=choices[row.group];
+    const first=firstWorker[row.group],want=choices[row.id];
     const worker=(want?[want]:[first,first+1]).find(w=>!busy.some(x=>x.worker===w&&pos<x.hi&&pos+row.time>x.lo));
     if(!worker)break;
     ids.push(worker);pos+=row.time;
