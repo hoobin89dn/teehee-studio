@@ -21,12 +21,14 @@ function planRows(rows,simultaneous){
  }
  return {both,together,time:cursors.other}
 }
-function assignTeam(rows,start,busy,prefs,firstWorker){
+function assignTeam(rows,start,busy,prefs,roster){
  const selected=[]
  // Simultaneous hand and foot tracks each need one available nail technician at a time.
  const slots=rows.map(row=>{
-  const lo=start+row.offset,hi=lo+row.time,w=firstWorker[row.group]
-  return {lo,hi,workers:(prefs[row.id]?[prefs[row.id]]:[w,w+1]).filter(id=>!busy.some(x=>x.worker===id&&lo<x.hi&&hi>x.lo))}
+  const lo=start+row.offset,hi=lo+row.time
+  const workers=roster.filter(s=>s.kind===row.group&&(!prefs[row.id]||s.id===prefs[row.id]))
+   .map(s=>s.id).filter(id=>!busy.some(x=>x.worker===id&&lo<x.hi&&hi>x.lo))
+  return {lo,hi,workers}
  })
  const order=slots.map((_,i)=>i).sort((i,j)=>slots[i].lo-slots[j].lo||slots[i].workers.length-slots[j].workers.length)
  const failed=new Set()

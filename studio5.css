@@ -58,3 +58,20 @@
 #memo{resize:vertical}
 .night5 .board5 .event5{color:#4a1629}
 @media print{#workspace,#night{display:none!important}}
+.staffBar,.staffAccess,.staffHead{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+.staffBar{margin:16px 0}
+.staffBar input{flex:1;min-width:125px}
+.staffBar button[data-do=hire]{background:#78243d;color:white}
+.staffGrid{align-items:start}
+.staffGrid .employee{margin:0;padding:16px}
+.staffHead{justify-content:start;font-size:17px}
+.staffHead>span{display:grid;place-items:center;width:43px;height:43px;border-radius:15px;color:#792444;background:#f9e5df;font:22px Georgia}
+.employee small{display:block;font-size:13px;color:var(--muted)}
+.staffAccess{padding:12px 0;margin:12px 0;border-block:1px solid #ba879740;font-size:14px}
+.employee summary{font-size:14px;cursor:pointer;padding:6px 0}
+.employee form[data-op=staff],#credentials{display:grid;grid-template-columns:minmax(0,1fr);gap:12px}
+.employee form[data-op=staff]{padding:10px 0;border:none;margin:0}
+.employee form[data-op=staff] input,.employee form[data-op=staff] label{width:100%;min-width:0}
+#roleHelp{display:block;line-height:1.5;padding:12px 14px;border-radius:12px;background:#b8778520}
+@media(max-width:979px){#tabs.cashierOnly{grid-template-columns:1fr 1fr}}
+@media(max-width:480px){.staffBar{display:grid;grid-template-columns:1fr}.staffBar button{grid-row:1}}

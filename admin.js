@@ -42,8 +42,11 @@ async function request(p={op:'read'},background=false){
   }
   if(p.op==='quote'){$('#msg').textContent='';showQuote(value,p);return}
   db=value;syncPending=false
-  if(p.op==='studio')closeSheet()
-  if(!background&&p.op==='read'&&login.hidden===false){moduleName=location.hash==='#office'?'board':'';if(db.access==='tech'||db.access==='cashier')tab=0}
+  if(p.op==='studio'){
+   closeSheet()
+   if(p.cmd==='hire'||p.cmd==='account'||p.cmd==='access')staffSearch=''
+  }
+  if(!background&&p.op==='read'&&login.hidden===false){staffSearch='';moduleName=location.hash==='#office'?'board':'';if(db.access==='tech')tab=0;else if(db.access==='cashier'){tab=5;moduleName=''}}
   if(!background&&location.hash.startsWith('#member-')&&db.scan?.[location.hash.slice(8)]){
    tab=1;filter='all';find.value=db.scan[location.hash.slice(8)]
    history.replaceState(null,'',location.pathname)
@@ -53,7 +56,7 @@ async function request(p={op:'read'},background=false){
   login.hidden=true;main.hidden=$('#exit').hidden=false
   if(!session&&!background){clearTimeout(timer);timer=setTimeout(logout,15*60000)}
   const w=worker.value
-  worker.innerHTML='<option value="">Tất cả nhân viên</option>'+db.staff.map(s=>`<option value="${s.id}">${esc(s.label)}</option>`).join('')
+  worker.innerHTML='<option value="">Tất cả nhân viên</option>'+db.staff.filter(s=>s.kind!=='desk').map(s=>`<option value="${s.id}">${esc(s.label)}</option>`).join('')
   worker.value=w
   if(p.op.startsWith('customer_')){
    closeSheet()
@@ -76,7 +79,7 @@ async function request(p={op:'read'},background=false){
   }
   if(p.op==='note'||p.op==='reward'){profile(p.phone);$('#notice').textContent=p.op==='note'?'Đã lưu ghi chú':'Đã đổi điểm. Voucher mới ở đầu danh sách.'}
  }catch(e){
-  if(seq===current)$(sheet.open?'#notice':'#msg').textContent=({deposit_locked:'Hãy đối chiếu và hoàn cọc trước khi đổi hoặc hủy.',restricted:'Tài khoản chưa được cấp quyền.',invalid_account:'Kiểm tra tên tài khoản và mật khẩu (12 ký tự trở lên).',stock:'Không đủ tồn kho.',invalid:'Kiểm tra dữ liệu hoặc giờ đã qua.',menu_changed:'Giá hoặc thời lượng đã thay đổi.',already_paid:'Đã ghi nhận phiếu này. Vui lòng kiểm tra sổ thu.',sale_changed:'Số tiền thay đổi. Tính lại trước khi thu.',sale_invalid:'Kiểm tra các khoản thu và giảm giá.',invalid_reward:'Voucher không hợp lệ, đã dùng hoặc chưa đủ điều kiện.',invalid_gift:'Kiểm tra mã voucher và hạn dùng.',duplicate_code:'Mã đã tồn tại. Hãy chọn mã khác.',customer_exists:'Số điện thoại đã có hồ sơ. Hãy tìm theo số này.',customer_archived:'Khách đang ở mục Đã xóa. Hãy khôi phục hồ sơ cũ.',invalid_customer:'Kiểm tra họ tên và số điện thoại.',changed:'Có thay đổi từ nơi khác. Đóng và làm mới trước khi sửa.',service_invalid:'Kiểm tra tên, đường dẫn ảnh HTTPS và thời lượng chia hết cho 5.',points_changed:'Số dư đã thay đổi. Hãy làm mới.',shift:'Ca không hợp lệ hoặc vướng lịch đã đặt.',stale:'Lịch đã thay đổi. Hãy làm mới.',photo:'Kiểm tra tên và URL ảnh HTTPS.'})[e.message]||'Không thể đồng bộ. Hãy làm mới để kiểm tra.'
+  if(seq===current)$(sheet.open?'#notice':'#msg').textContent=({duplicate_username:'Tên đăng nhập đã dùng. Chọn tên khác.',linked_account:'Nhân viên đã có tài khoản. Hãy dùng nút Phân quyền.',deposit_locked:'Hãy đối chiếu và hoàn cọc trước khi đổi hoặc hủy.',restricted:'Tài khoản chưa được cấp quyền.',invalid_account:'Kiểm tra tên tài khoản và mật khẩu (12 ký tự trở lên).',stock:'Không đủ tồn kho.',invalid:'Kiểm tra dữ liệu hoặc giờ đã qua.',menu_changed:'Giá hoặc thời lượng đã thay đổi.',already_paid:'Đã ghi nhận phiếu này. Vui lòng kiểm tra sổ thu.',sale_changed:'Số tiền thay đổi. Tính lại trước khi thu.',sale_invalid:'Kiểm tra các khoản thu và giảm giá.',invalid_reward:'Voucher không hợp lệ, đã dùng hoặc chưa đủ điều kiện.',invalid_gift:'Kiểm tra mã voucher và hạn dùng.',duplicate_code:'Mã đã tồn tại. Hãy chọn mã khác.',customer_exists:'Số điện thoại đã có hồ sơ. Hãy tìm theo số này.',customer_archived:'Khách đang ở mục Đã xóa. Hãy khôi phục hồ sơ cũ.',invalid_customer:'Kiểm tra họ tên và số điện thoại.',changed:'Có thay đổi từ nơi khác. Đóng và làm mới trước khi sửa.',service_invalid:'Kiểm tra tên, đường dẫn ảnh HTTPS và thời lượng chia hết cho 5.',points_changed:'Số dư đã thay đổi. Hãy làm mới.',shift:'Ca không hợp lệ hoặc vướng lịch đã đặt.',stale:'Lịch đã thay đổi. Hãy làm mới.',photo:'Kiểm tra tên và URL ảnh HTTPS.'})[e.message]||'Không thể đồng bộ. Hãy làm mới để kiểm tra.'
  }finally{if(seq===current)sheet.inert=main.inert=login.inert=false}
 }
 const username=$('#username'),alternate=$('#alternate')
@@ -122,7 +125,7 @@ function appointment(v,actions){
  let pos=v.start_at
  const lines=v.services.map((id,i)=>{
   const t=clock(v.start_at+(db.details?.[v.id]?.offsets_min[i]??(pos-v.start_at)));pos+=v.parts[i]
-  return t+' · '+esc(db.catalog[id].label)+shadeName(v,id)+' / '+esc(db.staff[v.workers[i]-1].label)
+  return t+' · '+esc(db.catalog[id].label)+shadeName(v,id)+' / '+esc(staffById(v.workers[i]).label)
  })
  const bill=db.receipts?.find(r=>r.visit===v.id)
  const a=activity(v)
@@ -166,7 +169,7 @@ function draw(){
   html=shown.map(v=>appointment(v,true)).join('')
   if(!html&&special)html='<article>'+({new:'Đã xem hết lịch mới.',zalo:'Không có lịch sắp tới cần nhắc.',bin:'Thùng rác trống.'})[queue]+'</article>'
  }
- if(tab===2)html=db.staff.map(s=>`<form data-op="staff"><b>${s.kind} #${s.id} · ${done.filter(v=>v.workers.includes(s.id)).length} lịch hoàn tất</b><input name="id" hidden value="${s.id}"><label>Tên<input required name="label" maxlength="35" value="${esc(s.label)}"></label>${['lo','hi'].map((k,i)=>`<label>${i?'Kết thúc':'Bắt đầu'}<input type="time" min="09:00" max="20:00" step="300" required name="${k}" value="${clock(s[k])}"></label>`).join('')}<button>Lưu ca hàng ngày</button></form>`).join('')
+ if(tab===2)html=employeeDirectory(done)
  $('#list').innerHTML=html||'<article>Chưa có lịch trong khoảng này.</article>'
 }
 main.onsubmit=e=>{
@@ -441,6 +444,7 @@ function profile(phone){
 // Shared stroke icons for the compact mobile navigation.
 if(location.hash==='#cashier')tab=5
 if(location.hash==='#services')tab=3
+if(location.hash==='#staff')tab=2
 if(location.hash==='#members')tab=4
 const icons=[
  'M4 5H20V21H4Z M4 10H20 M8 3V7 M16 3V7 M8 14H12 M8 17H15',

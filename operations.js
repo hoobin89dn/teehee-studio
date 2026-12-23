@@ -6,6 +6,7 @@ const roles={tech:'Kỹ thuật viên',manager:'Quản lý',cashier:'Thu ngân',
 const field=(title,name,type='text',value='',rules='required')=>`<label>${title}<input name="${name}" type="${type}" value="${esc(value??'')}" ${rules}></label>`
 const options5=(values,current)=>values.map(([id,label])=>`<option value="${esc(id)}" ${String(id)===String(current)?'selected':''}>${esc(label)}</option>`).join('')
 const pick=(title,name,values,current)=>`<label>${title}<select name="${name}">${options5(values,current)}</select></label>`
+const staffById=id=>db.staff.find(s=>s.id===id)
 const staffOptions=()=>db.staff.map(s=>[s.id,s.label])
 const teamField=()=>lead()?pick('Nhân viên','worker',staffOptions()):''
 const serviceOptions=()=>db.catalog.map(c=>[c.id,c.label])
@@ -38,6 +39,8 @@ function visitExtra(v,actions){
 const modules={board:'Lịch biểu',team:'Ca & lương',report:'Tài chính',care:'Chăm sóc khách',stock:'Kho',setup:'Thiết lập'}
 function office(){
  const tech=db.access==='tech',cash=db.access==='cashier'
+ $('#tabs').hidden=tech
+ $('#tabs').classList.toggle('cashierOnly',cash)
  if(tech&&!moduleName)moduleName='board'
  tabs.forEach((b,i)=>{b.hidden=tech||cash&&![0,5].includes(i);if(moduleName)b.setAttribute('aria-pressed','false')})
  const names=lead()?Object.keys(modules):['board','team']
@@ -55,7 +58,7 @@ function office(){
  return true
 }
 function board5(){
- const d=day.value||today(),team=db.staff.filter(s=>db.access!=='tech'||s.id===db.staffId)
+ const d=day.value||today(),team=db.staff.filter(s=>s.kind!=='desk'&&(db.access!=='tech'||s.id===db.staffId))
  const visits=db.visits.filter(v=>v.day===d&&!v.cancelled&&v.services.length)
  const rows=[]
  for(const v of visits){
@@ -78,10 +81,10 @@ function board5(){
  }).join('')}</div></div>`+visits.map(v=>db.access==='tech'?card5(v.customer,esc(db.details[v.id]?.memo||'')):appointment(v,true)).join('')
 }
 function reservation5(v,workerId,start,index=0){
- const d=day.value||today(),services=v?v.services:[db.catalog.find(c=>!workerId||c.kind===db.staff[workerId-1].kind).id]
+ const d=day.value||today(),services=v?v.services:[db.catalog.find(c=>!workerId||c.kind===staffById(workerId).kind).id]
  const offset=v?(db.details[v.id]?.offsets_min[index]??v.parts.slice(0,index).reduce((a,b)=>a+b,0)):0
  const time=start!=null?start-offset:v?.start_at??540
- const line=(id,w)=>`<div class="pair bookingLine">${pick('Dịch vụ','svc',serviceOptions(),id)}${pick('Nhân viên','who',staffOptions().filter(([n])=>db.staff[n-1].kind===db.catalog[id].kind),w)}</div>`
+ const line=(id,w)=>`<div class="pair bookingLine">${pick('Dịch vụ','svc',serviceOptions(),id)}${pick('Nhân viên','who',staffOptions().filter(([n])=>staffById(n).kind===db.catalog[id].kind),w)}</div>`
  sendForm(v?'Đổi giờ và nhân viên':'Đặt tại quầy','reserve',(v?'<p>'+esc(v.customer)+' · '+money(v.total)+'</p>':field('Tên khách','customer')+field('Điện thoại','phone','tel','','required pattern="0[0-9]{9}"')+field('Ghi chú','memo','text','','maxlength="500"'))+
  field('Ngày','day','date',v?.day||d)+field('Bắt đầu','lo','time',clock(Math.max(540,time)),'required min="09:00" max="19:30" step="1800"')+
  '<div id="serviceLines">'+services.map((id,i)=>line(id,i===index&&workerId?workerId:v?.workers[i])).join('')+'</div>'+(v?'':button5('addLine','＋ Dịch vụ')+button5('popLine','Bớt dòng cuối'))+'<p id="manualSum"></p>',p=>{
@@ -117,7 +120,7 @@ main.addEventListener('drop',e=>{
  e.preventDefault()
  const [id,i]=e.dataTransfer.getData('text/plain').split(':'),[w,t]=e.target.dataset.ref.split(':').map(Number)
  const v=db.visits.find(v=>v.id===id)
- if(v&&v.services[i]!=null&&db.staff[w-1].kind===db.catalog[v.services[i]].kind)reservation5(v,w,t,+i)
+ if(v&&v.services[i]!=null&&staffById(w).kind===db.catalog[v.services[i]].kind)reservation5(v,w,t,+i)
  else $('#msg').textContent='Chọn nhân viên cùng chuyên môn.'
 })
 const sum5=list=>list.reduce((s,o)=>s+o.amount,0)
@@ -192,7 +195,7 @@ function care5(){
  (db.access==='owner'?button5('campaign','Ưu đãi tự động'):'')+
  '<input id="careFind" type="search" placeholder="Tìm khách hoặc số điện thoại">'+
  list.map(({g,pref,reason,eligible})=>card5(g.name+' · '+g.phone,
- '<p>'+esc(pref.likes||'')+' '+esc(db.staff[pref.staff-1]?.label||'')+'</p>'+
+ '<p>'+esc(pref.likes||'')+' '+esc(staffById(pref.staff)?.label||'')+'</p>'+
  (eligible?'<b>'+reason+'</b>'+button5('message','Soạn Zalo',g.phone):'')+
  button5('prefs','Sở thích',g.phone)+button5('photos','Album',g.phone)+
  (g.earned!=null?button5('member','Voucher',g.phone):'')+
@@ -203,7 +206,7 @@ function setup5(){
  return card5('Menu và ưu đãi',button5('bundle','＋ Combo')+button5('shade','Màu và phụ phí')+
  db.settings.bundles.map(b=>'<p>'+esc(b.label)+' · '+b.rate+'% '+button5('unbundle','Gỡ',b.id)+'</p>').join(''))+
  (owner?card5('Cửa hàng',button5('brand','Logo, banner & liên hệ')+button5('bank','Cọc VietQR')+button5('campaign','Voucher tự động'))+
- card5('Tài khoản nhân viên',button5('account','＋ Tạo / đặt lại')+db.accounts.map(l=>'<p>'+esc(l.username)+' · '+roles[l.access_level]+(l.access_level!=='owner'&&l.enabled?button5('disable','Khóa',l.username):l.enabled?'':' · Đã khóa')+'</p>').join('')):'')+
+ card5('Tài khoản nhân viên',button5('employees','Quản lý nhân viên và quyền')+db.accounts.map(l=>'<p>'+esc(l.username)+' · '+roles[l.access_level]+(l.access_level!=='owner'&&l.enabled?button5('disable','Khóa',l.username):l.enabled?'':' · Đã khóa')+'</p>').join('')):'')+
  card5('Phiên làm việc',esc(db.actor)+' · '+roles[db.access]+(db.actor==='owner-key'?'':button5('password','Đổi mật khẩu')))+
  (owner?card5('Nhật ký gần đây',db.history.map(l=>'<p>'+stamp(l.at_time)+' · '+esc(l.actor)+' · '+esc(l.action)+' '+esc(l.ref||'')+'</p>').join('')):'')
 }
@@ -214,6 +217,8 @@ document.addEventListener('click',async e=>{
  const target=e.target.closest('[data-do]')
  if(!target||!db)return
  const {do:cmd,ref:id}=target.dataset
+ if(cmd==='employees'){tabs[2].click();return}
+ if(['hire','grant','access','enable'].includes(cmd))return employeeDialog(cmd,id)
  const v=db.visits.find(v=>v.id===id),who=db.prefs[id]||{},bank=db.settings.bank,brand=db.settings.brand
  if(cmd==='module'){moduleName=id;draw();window.scrollTo(0,0);return}
  if(cmd==='visit'){
@@ -261,7 +266,6 @@ document.addEventListener('click',async e=>{
   stock:field('Vật tư và đơn vị','label','text',id)+amountField('Số lượng nhập'),
   minimum:amountField('Cảnh báo khi còn'),use:amountField('Số lượng xuất'),
   deposit:'<p>Chỉ ghi nhận sau khi đã kiểm tra tài khoản. Tổng lịch '+money(v?.total||0)+'</p>'+amountField('Cọc đã nhận (nghìn đồng)',Math.min(v?.total||0,bank.amount||0)),
-  account:field('Tên đăng nhập','username')+pick('Quyền','role',Object.entries(roles).slice(0,3))+teamField()+pwd+'<p>Trùng tên sẽ đặt lại mật khẩu và quyền tài khoản nhân viên.</p>',
   password:field('Mật khẩu hiện tại','prior','password')+pwd,
   bank:'<p>Thông tin nhận tiền sẽ hiển thị công khai. Đặt mức cọc bằng 0 để tắt.</p>'+pick('Ngân hàng','bin',Object.entries(banks),bank.bin)+field('Tài khoản','account','text',bank.account,'inputmode="numeric"')+field('Chủ tài khoản','label','text',bank.recipient,'')+amountField('Cọc tùy chọn (nghìn đồng)',bank.amount||0),
   brand:['logo','banner','info','promo'].map((k,i)=>field(['Logo · URL HTTPS','Banner · URL HTTPS','Địa chỉ và liên hệ','Thông báo ưu đãi'][i],k,i<2?'url':'text',brand[k],i<2?'pattern="https://.+"':'')).join(''),
@@ -277,7 +281,6 @@ document.addEventListener('click',async e=>{
   if(cmd==='deposit')p.id=id
   if(cmd==='use'||cmd==='minimum')p.label=id
   if(cmd==='use'){p.cmd='stock';p.amount=-p.amount}
-  if(cmd==='account'&&db.accounts.some(a=>a.username===p.username)&&!confirm('Đặt lại tài khoản '+p.username+'?'))return
   studio(p)
  })
  if(cmd==='shade'){
@@ -293,3 +296,79 @@ $('#night').onclick=()=>{
  try{localStorage.setItem('teehee-night',String(night))}catch{}
 }
 try{if(localStorage.getItem('teehee-night')==='true')document.documentElement.classList.add('night5')}catch{}
+
+let staffSearch=''
+const departments={desk:'Tại quầy · không nhận lịch',nail:'Nail',spa:'Spa',hair:'Gội đầu'}
+const roleHelp={
+ none:'Chỉ tạo hồ sơ để quản lý ca và lương. Bạn có thể cấp tài khoản sau.',
+ tech:'Xem lịch được phân, đăng ký ca và chấm công cá nhân.',
+ cashier:'Xem và tạo lịch, nhận cọc, thu tiền, in phiếu và chấm công. Không quản lý tài khoản, lương hoặc báo cáo tài chính.',
+ manager:'Quản lý lịch, khách, dịch vụ, kho, ca và báo cáo tài chính. Không cấp quyền hoặc thay đổi cấu hình nhận cọc.'
+}
+function employeeDirectory(done){
+ const owner=db.access==='owner'
+ const accounts=db.accounts.filter(l=>l.access_level!=='owner')
+ stat5([['Nhân viên',db.staff.length],['Nhận lịch',db.staff.filter(s=>s.kind!=='desk').length],owner?['Đang cấp quyền',accounts.filter(l=>l.enabled).length]:['Tại quầy',db.staff.filter(s=>s.kind==='desk').length]])
+ const cards=db.staff.slice().reverse().map(s=>{
+  const linked=accounts.filter(l=>l.staff_id===s.id)
+  const flags=linked.map(l=>`<div class="staffAccess"><div><b>${roles[l.access_level]}</b> · ${esc(l.username)}<small>${l.enabled?'Đang hoạt động':'Đã khóa'}</small></div>
+   <div>${button5('access','Phân quyền',l.username)}${button5(l.enabled?'disable':'enable',l.enabled?'Khóa':'Mở khóa',l.username)}</div></div>`).join('')
+  const team=departments[s.kind]
+  const searchable=norm([s.label,team,...linked.flatMap(l=>[roles[l.access_level],l.username])].join(' '))
+  return `<article class="panel5 employee" data-person="${esc(searchable)}" ${searchable.includes(norm(staffSearch))?'':'hidden'}>
+   <div class="staffHead"><span>${esc(s.label.slice(0,1).toUpperCase())}</span><div><b>${esc(s.label)}</b><small>${team}${s.kind==='desk'?'':' · '+done.filter(v=>v.workers.includes(s.id)).length+' lịch hoàn tất'}</small></div></div>
+   ${owner?flags||`<div class="staffAccess">Chưa có tài khoản ${button5('grant','Cấp tài khoản',s.id)}</div>`:''}
+   <details><summary>Ca ${clock(s.lo)} – ${clock(s.hi)} · Sửa tên và giờ</summary>
+   <form data-op="staff"><input type="hidden" name="id" value="${s.id}">${field('Tên hiển thị','label','text',s.label,'required maxlength="35"')}${employeeHours(s)}<button>Lưu thay đổi</button></form></details></article>`
+ }).join('')
+ return `<div class="staffBar"><input type="search" id="staffFind" aria-label="Tìm nhân viên" placeholder="Tên, bộ phận, quyền…" value="${esc(staffSearch)}">${owner?button5('hire','＋ Thêm nhân viên'):'<small>Chủ tiệm cấp tài khoản và quyền.</small>'}</div><div class="directory staffGrid">${cards}</div>`
+}
+function employeeHours(s){
+ return '<div class="pair">'+['lo','hi'].map((name,i)=>field(i?'Kết thúc':'Bắt đầu',name,'time',clock(s[name]),'required step="300" min="09:00" max="20:00"')).join('')+'</div>'
+}
+document.addEventListener('input',e=>{
+ if(e.target.id!=='staffFind')return
+ staffSearch=e.target.value
+ for(const card of document.querySelectorAll('[data-person]'))card.hidden=!card.dataset.person.includes(norm(staffSearch))
+})
+function employeeDialog(cmd,id){
+ if(db.access!=='owner')return
+ if(cmd==='enable'){
+  if(confirm('Mở lại quyền đăng nhập cho '+id+'?'))studio({cmd,username:id})
+  return
+ }
+ const hire=cmd==='hire',edit=cmd==='access'
+ const account=edit?db.accounts.find(l=>l.username===id):null
+ const s=hire?null:staffById(account?.staff_id??Number(id))
+ const role=account?.access_level||(hire||s.kind==='desk'?'cashier':'tech')
+ const available=Object.entries(roles).filter(([r])=>r!=='owner'&&(r!=='tech'||s?.kind!=='desk'))
+ if(hire)available.push(['none','Chưa cấp tài khoản'])
+ const pwd=field(edit?'Mật khẩu mới · bỏ trống để giữ nguyên':'Mật khẩu (từ 12 ký tự)','password','password','',(edit?'':'required ')+'minlength="12" maxlength="72" autocomplete="new-password"')
+ sendForm(hire?'Thêm nhân viên':edit?'Phân quyền':'Cấp tài khoản',hire?'hire':edit?'access':'account',
+ (hire?field('Họ tên','label','text','','required maxlength="35"'):'<strong>'+esc(s.label)+' · '+departments[s.kind]+'</strong>')+
+ pick('Quyền đăng nhập','role',available,role)+'<small id="roleHelp"></small>'+
+ (hire?pick('Bộ phận nhận lịch','kind',Object.entries(departments),'desk')+employeeHours({lo:540,hi:1200}):'')+
+ '<div id="credentials">'+(edit?'<b>'+esc(id)+'</b>':field('Tên đăng nhập','username','text','','required minlength="3" maxlength="32" autocapitalize="none" autocomplete="off" placeholder="Ví dụ: thungan01"'))+pwd+'</div>'+
+ (edit?'<small>Lưu sẽ kết thúc các phiên đăng nhập của nhân viên. Trạng thái khóa không thay đổi.</small>':''),p=>{
+  if(edit)p.username=id
+  if(!hire)p.worker=s.id
+  if(p.role==='none'){delete p.password;delete p.username}
+  if(p.password&&new TextEncoder().encode(p.password).length>72)throw Error('Mật khẩu quá dài. Hãy giảm số ký tự.')
+  if(hire&&p.lo>=p.hi)throw Error('Giờ kết thúc phải sau giờ bắt đầu.')
+  studio(p)
+ })
+ const f=$('#officeForm').elements
+ function change(){
+  const r=f.role.value
+  $('#roleHelp').textContent=roleHelp[r]
+  $('#credentials').hidden=r==='none'
+  if(f.username)f.username.disabled=r==='none'
+  f.password.disabled=r==='none'
+  if(hire){
+   f.kind.querySelector('[value=desk]').disabled=r==='tech'
+   if(r==='tech'&&f.kind.value==='desk')f.kind.value='nail'
+   if(r==='cashier'||r==='manager')f.kind.value='desk'
+  }
+ }
+ f.role.onchange=change;change()
+}

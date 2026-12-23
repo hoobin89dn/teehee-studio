@@ -17,7 +17,7 @@ async function rpc(name,body){
 }
 const vnDay=(offset=0)=>new Date(Date.now()+25200000+offset*86400000).toISOString().slice(0,10);
 const clock=n=>String(Math.floor(n/60)).padStart(2,'0')+':'+String(n%60).padStart(2,'0');
-const firstWorker={nail:1,spa:3,hair:5};
+const workerLabel=id=>roster.find(s=>s.id===id)?.label||'Nhân viên';
 function freeTimes(day,duration,busy,now=Date.now()){
  const midnightVN=Date.parse(day+'T00:00:00+07:00');
  const result=[];
@@ -100,7 +100,7 @@ function goStep(n){
  if(n===1)slots()
  if(n===2){
   const q=bag.quote()
-  $('#review').textContent=date.value.split('-').reverse().join('/')+'   ·   '+clock(+hour.value)+' – '+clock(+hour.value+q.time)+'\n'+q.rows.map((r,i)=>clock(+hour.value+r.offset)+' · '+r.name+(r.shade?' / '+r.shade.name:'')+'  ·  '+roster[assignments.get(+hour.value)[i]-1].label).join('\n')
+  $('#review').textContent=date.value.split('-').reverse().join('/')+'   ·   '+clock(+hour.value)+' – '+clock(+hour.value+q.time)+'\n'+q.rows.map((r,i)=>clock(+hour.value+r.offset)+' · '+r.name+(r.shade?' / '+r.shade.name:'')+'  ·  '+workerLabel(assignments.get(+hour.value)[i])).join('\n')
   totals()
  }
  updateBar()
@@ -129,7 +129,7 @@ $('#times').onclick=e=>{
 async function slots(){
  const version=++requests,q=bookingQuote(),day=date.value,prior=hour.value;
  hour.replaceChildren();assignments.clear();drawDates();$('#times').replaceChildren();$('#retry').hidden=true;updateBar()
- team.innerHTML=q.rows.map(row=>`<label>${row.name}<select data-service="${row.id}"><option value="0">Tự chọn nhân viên còn trống</option>${[0,1].map(j=>`<option value="${firstWorker[row.group]+j}">${roster[firstWorker[row.group]+j-1]?.label||categories[row.group]}</option>`).join('')}</select></label>`).join('');
+ team.innerHTML=q.rows.map(row=>`<label>${row.name}<select data-service="${row.id}"><option value="0">Tự chọn nhân viên còn trống</option>${roster.filter(s=>s.kind===row.group).map(s=>`<option value="${s.id}">${s.label}</option>`).join('')}</select></label>`).join('');
  for(const select of team.children){
   const el=select.querySelector('select');el.value=choices[el.dataset.service]||0;
   el.onchange=()=>{choices[el.dataset.service]=+el.value;slots()};
@@ -141,7 +141,7 @@ async function slots(){
   const busy=await rpc('busy',{d:day});
   if(version!==requests)return;
   for(const start of freeTimes(day,q.time,[])){
-   const ids=assignTeam(q.rows,start,busy,choices,firstWorker)
+   const ids=assignTeam(q.rows,start,busy,choices,roster)
    if(ids){assignments.set(start,ids);hour.add(new Option(clock(start),start))}
   }
   if(!hour.length){$('#retry').hidden=false;statusBox.textContent='Hết giờ phù hợp. Thử ngày khác hoặc đổi nhân viên.';return}
@@ -207,7 +207,7 @@ form.onsubmit=async e=>{
   const memo=$('#memo').value.trim(),photo=await privatePhoto($('#reference').files[0])
   const advanced=memo||photo||q.together||Object.keys(colors).length||offers.length||editing
   const result=await rpc(advanced?'plan':'book',{...data,expected:q.total,minutes:q.time,...(advanced?{options:{parallel:q.together,memo,photo,colors}}:{})});
-  const note=day.split('-').reverse().join('/')+' · '+clock(start)+' – '+clock(start+q.time)+'\n'+q.rows.map((i,j)=>clock(start+i.offset)+' · '+i.name+(i.shade?' / '+i.shade.name:'')+' · '+roster[workers[j]-1].label).join('\n')+'\n'+money(result.total)+' · Mã '+result.code.slice(0,8).toUpperCase();
+  const note=day.split('-').reverse().join('/')+' · '+clock(start)+' – '+clock(start+q.time)+'\n'+q.rows.map((i,j)=>clock(start+i.offset)+' · '+i.name+(i.shade?' / '+i.shade.name:'')+' · '+workerLabel(workers[j])).join('\n')+'\n'+money(result.total)+' · Mã '+result.code.slice(0,8).toUpperCase();
   visits=[{day,start,ids,promo,note,colors,parallel:q.together,memo,manage:result.manage},...visits.filter(v=>v.manage!==result.manage)];
   const ok=persist(),title=editing?'Đã đổi lịch':'Đã đặt lịch';
   resetEdit();coupon.value='';bag.clear();choices={};$('#client').value='';$('#phone').value='';

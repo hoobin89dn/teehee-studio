@@ -16,7 +16,7 @@ function registerView(dates){
  $('#stats').innerHTML=[['Đã thu',total()],['Tiền mặt',total('cash')],['Chuyển khoản',total('transfer')]].map(([s,v])=>`<div>${s}<strong>${v}</strong></div>`).join('')
  const waiting=db.visits.filter(v=>v.stage==='active'&&!v.cancelled)
  const m=merchant()
- $('#list').innerHTML=`<div class="counter"><button data-pos="walk" class="primary">＋ Bán tại quầy</button><button data-pos="bank">VietQR · ${m?esc(banks[m.bin])+' •'+m.account.slice(-4):'Cài đặt'}</button></div>
+ $('#list').innerHTML=`<div class="counter"><button data-pos="walk" class="primary">＋ Bán tại quầy</button><button data-pos="bank" ${db.access==='owner'?'':'disabled'}>VietQR · ${m?esc(banks[m.bin])+' •'+m.account.slice(-4):'Cài đặt'}</button></div>
  <div class="row"><h2>Chờ thu</h2><small>Tất cả ngày · ${waiting.length} lịch</small></div>
  ${waiting.map(v=>`<button class="saleRow" data-pos="pay-${v.id}"><span>${esc(v.customer)}<small>${shortDate(v.day)} · ${clock(v.start_at)}</small></span><b>${money(v.total)} →</b></button>`).join('')||'<p>Chưa có lịch đang phục vụ.</p>'}
  <div class="row"><h2>Sổ thu</h2><small>${receipts.length} phiếu · Theo ngày thu tiền</small></div>
@@ -24,7 +24,7 @@ function registerView(dates){
 }
 function posAction(action){
  if(action==='walk')return checkout()
- if(action==='bank')return setupBank()
+ if(action==='bank')return db.access==='owner'&&setupBank()
  if(action.startsWith('pay-'))return checkout(db.visits.find(v=>v.id===action.slice(4)))
  showReceipt(db.receipts.find(r=>r.id===action))
 }
