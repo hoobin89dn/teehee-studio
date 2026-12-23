@@ -4,6 +4,11 @@ const sql=async(s,...args)=>(await db.query('select '+s+' as result',args)).rows
 const admin=(p,k='test')=>sql('teehee_admin($1,$2::jsonb)',k,JSON.stringify(p))
 const studio=(cmd,p={},k)=>admin({op:'studio',cmd,...p},k)
 try{
+// PGlite does not enforce the hosted API's safeupdate guard.
+const updates=await db.query(`select (regexp_matches(prosrc,'update teehee[.]studio set [^;]+','gi'))[1] as stmt
+ from pg_proc where pronamespace='teehee'::regnamespace`)
+assert(updates.rows.length>=5)
+for(const {stmt} of updates.rows)assert.match(stmt,/where teehee\.studio\.id is true$/i)
 const day=await q('(current_date+2)::text'),phone='0900000000',password='long test pass 55'
 await studio('account',{username:'nail01',role:'tech',worker:1,password})
 const {token}=await sql('teehee_login($1,$2)','nail01',password)
