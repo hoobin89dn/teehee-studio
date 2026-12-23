@@ -251,7 +251,7 @@ function directory(){
  (rows.length?'':`<article>${filter==='trash'?'Thùng rác khách hàng trống.':!all.length?(tab===1?'Chưa có khách. Chọn Thêm khách để tạo hồ sơ.':'Chọn Khách hàng để cấp thẻ thủ công hoặc hoàn tất lịch đầu tiên để tự cấp thẻ.'):'Không có kết quả. Thử đổi bộ lọc hoặc từ khóa.'}</article>`)
 }
 function serviceRow(c){
- return `<button class="entry" data-edit="${c.id}"><img loading="lazy" referrerpolicy="no-referrer" alt="" src="${esc(thumb(c))}"><span><b>${esc(c.label)}</b><small>${tags[c.tag||defaults[c.id]]||kinds[c.kind]} · ${c.minutes} phút</small></span><em>${money(c.price)}</em><span aria-hidden="true">›</span></button>`
+ return `<button class="entry" data-edit="${c.id}"><img loading="lazy" referrerpolicy="no-referrer" alt="" src="${esc(thumb(c))}"><span><b>${esc(c.label)}</b><small>${({hand:'Chăm sóc tay',foot:'Chăm sóc chân'})[c.nail_section]||tags[c.tag||defaults[c.id]]||kinds[c.kind]} · ${c.minutes} phút</small></span><em>${money(c.price)}</em><span aria-hidden="true">›</span></button>`
 }
 function personRow(g){
  return `<button class="entry" data-profile="${g.phone}"><span class="avatar">${esc(g.name.trim().split(/\s+/).pop().slice(0,1).toUpperCase())}</span><span><b>${esc(g.name)}</b><small>${g.phone}</small><small>${g.history.length} lịch · ${money(g.spent||0)}</small></span><em>${g.archived?'Đã xóa':g.rank}<small>${g.balance==null?'':g.balance+' điểm'}</small></em><span>›</span></button>`
@@ -308,7 +308,7 @@ function editService(c){
  <button class="primary">Lưu dịch vụ</button></form>`)
  const form=$('#edit'),f=form.elements
  function preview(){
-  $('#styleSelect').hidden=f.kind.value!=='nail'
+  $('#styleSelect').hidden=f.kind.value!=='nail'||!!c?.nail_section
   const n=Number(f.price.value)/1000,d=n-(c?.price||0)
   $('#newPrice').textContent=money(n)
   $('#difference').textContent=c&&d?(d>0?'Tăng ':'Giảm ')+money(Math.abs(d)):''

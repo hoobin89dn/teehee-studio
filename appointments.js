@@ -39,9 +39,31 @@ function showTimes(){
 hour.onchange=showTimes;
 let step=0,kind='nail'
 const panes=[...form.querySelectorAll('.pane')],journey=[...$('#journey').children]
+let nailSection='hand'
+$('#bookSections').innerHTML=$('#nailSections').innerHTML
+function showNailCare(){
+ $('#polish').hidden=nailSection!=='color'
+ $('#careRows').hidden=nailSection==='color'
+ if(nailSection==='color'||!menuReady)return
+ $('#careRows').innerHTML=items.filter(i=>i.section===nailSection).map(i=>
+  `<button type="button" data-id="${i.id}"><img alt="" src="${i.src}"><b>${i.name}<small>${i.time} phút</small></b><span>${i.price}　↗</span></button>`).join('')
+}
+function selectSection(value){
+ nailSection=value
+ for(const b of document.querySelectorAll('.nailTabs button'))b.setAttribute('aria-pressed',b.dataset.section===value)
+ showNailCare()
+ renderPicks()
+ $('#picks').scrollLeft=0
+}
+for(const root of document.querySelectorAll('.nailTabs'))root.onclick=e=>{
+ if(e.target.dataset.section)selectSection(e.target.dataset.section)
+}
 function renderPicks(){
+ $('#bookSections').hidden=kind!=='nail'
+ const list=items.filter(i=>groupOf(i)===kind&&(kind!=='nail'||(i.section||'color')===nailSection))
+ service.innerHTML='<option value="">Chọn dịch vụ…</option>'+list.map(i=>`<option value="${i.id}">${i.name} · ${i.price}</option>`).join('')
  const selected=bag.quote().rows.map(i=>i.id)
- $('#picks').innerHTML=items.filter(i=>groupOf(i)===kind).map(i=>
+ $('#picks').innerHTML=list.map(i=>
   `<button type="button" data-pick="${i.id}" aria-pressed="${selected.includes(i.id)}"><img loading="lazy" alt="" src="${i.src}"><b>${i.name}</b><small>${money(i.cost)} · ${i.time}′</small></button>`).join('')
 }
 $('#kinds').onclick=e=>{
@@ -193,15 +215,20 @@ rpc('menu',{}).then(({staff,catalog})=>{
   if(!items[c.id]){
    const item={id:c.id,name:c.label,tag:c.tag,src:c.photo,keywords:c.label,desc:'Dịch vụ mới tại TeeHee'};
    items[c.id]=item;
-   if(c.kind==='nail')gallery.unshift(item);else care.push(item);
+   if(c.nail_section){
+    item.section=c.nail_section;
+    item.desc=c.nail_section==='hand'?'Chăm sóc tay':'Chăm sóc chân';
+   }else if(c.kind==='nail')gallery.unshift(item);else care.push(item);
   }
   Object.assign(items[c.id],{name:c.label,tag:c.tag||items[c.id].tag,src:c.photo||items[c.id].src,cost:c.price,time:c.minutes,price:money(c.price)});
  }
+ // Restore saved IDs that only exist in the remote menu.
+ bag=createBag(items,()=>renderBag());
  menuReady=true;
  $('#filters [aria-pressed="true"]')?.click();
  $('#careFilter [aria-pressed="true"]')?.click();
- renderPrices();renderOptions();bundles();renderBag();
-}).catch(()=>{$('#menuNotice').textContent='Không tải được bảng giá. Hãy tải lại trang.'});
+ showNailCare();renderPrices();bundles();renderBag();
+}).catch(()=>{if(!menuReady)$('#careRows').textContent='Không tải được dịch vụ. Hãy tải lại trang.';$('#menuNotice').textContent='Không tải được bảng giá. Hãy tải lại trang.'});
 
 const cardPass=$('#cardPass'),clubResult=$('#clubResult')
 let cardRequest=0

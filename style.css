@@ -291,3 +291,15 @@ footer .logo{color:#fff2df}
  .card:hover img,.cta:hover,.heart:hover{transform:none}
 }
 #visits article{border-top:1px solid var(--line);padding:12px 0}#visits button{color:var(--wine);margin-right:26px;text-decoration:underline}#team select{font-size:15px}
+.nailTabs{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;max-width:680px;margin:22px 0}
+.nailTabs button{min-height:46px;padding:10px 6px;border:1px solid #dab9b6;border-radius:22px;background:#fff7ec;color:#5c1228;font-weight:600;text-wrap:balance}
+.nailTabs button[aria-pressed=true]{background:var(--wine);color:#fff7ec;border-color:var(--wine)}
+.nailTabs button:focus-visible{outline:3px solid #d9a441;outline-offset:2px}
+#bookSections{margin:12px 0 6px;font-size:13px}
+#careRows{max-width:900px}
+#careRows button{display:flex;align-items:center;text-align:left;width:100%;gap:16px;padding:14px 0;border-bottom:1px solid #ead8d1}
+#careRows button:hover{color:var(--wine);background:#f9eee9}
+#careRows img{width:62px;aspect-ratio:1;object-fit:cover;border-radius:18px}
+#careRows small{display:block;margin-top:5px;color:#805f59;font-weight:400}
+#careRows span{margin-left:auto;white-space:nowrap}
+@media(max-width:520px){.nailTabs{gap:5px;font-size:13px}.nailTabs button{padding:9px 3px}#careRows button{gap:9px;font-size:14px}#careRows img{width:48px}}
