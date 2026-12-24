@@ -68,10 +68,7 @@ function checkout(v){
  }
  function add(c){
   if(lines.children.length>=30)return
-  const row=document.createElement('div')
-  row.className='saleItem'
-  row.innerHTML=`<input aria-label="Nội dung" placeholder="Tên khoản thu" required maxlength="80" value="${esc(c?.label||'')}"><input aria-label="Giá (đồng)" placeholder="Giá ₫" required type="number" inputmode="numeric" min="1000" step="1000" max="10000000" value="${c?c.price*1000:''}"><button type="button" aria-label="Bỏ dòng">×</button>`
-  row.lastChild.onclick=()=>{row.remove();estimate()}
+  const row=saleItem(c,estimate)
   lines.append(row);dirty=true;estimate()
  }
  $('#salePick').onchange=e=>{if(e.target.value)add(db.catalog[+e.target.value]);e.target.value=''}
@@ -110,8 +107,15 @@ function showQuote(q,p){
  sheet.scrollTop=0
  $('#backSale').onclick=()=>{$('#payment').replaceChildren();$('#sale').hidden=false;$('#notice').textContent=''}
  $('#settleSale').onclick=()=>{
-  if(confirm('Xác nhận đã nhận '+money(due)+' · '+paymentName(p.method)+'? Phiếu đã thu không thể sửa.'))request({...p,op:'settle',expected:q.total,deposit})
+  if(confirm('Xác nhận đã nhận '+money(due)+' · '+paymentName(p.method)+'? Chỉ chủ tiệm có thể chỉnh sửa phiếu đã thu.'))request({...p,op:'settle',expected:q.total,deposit})
  }
+}
+function saleItem(c,estimate){
+  const row=document.createElement('div')
+  row.className='saleItem'
+  row.innerHTML=`<input aria-label="Nội dung" placeholder="Tên khoản thu" required maxlength="80" value="${esc(c?.label||'')}"><input aria-label="Giá (đồng)" placeholder="Giá ₫" required type="number" inputmode="numeric" min="1000" step="1000" max="10000000" value="${c?c.price*1000:''}"><button type="button" aria-label="Bỏ dòng">×</button>`
+  row.lastChild.onclick=()=>{row.remove();estimate()}
+  return row
 }
 function showReceipt(r){
  openSheet('Phiếu thu',`<div class="slip"><h2>TeeHee Studio</h2>
@@ -127,7 +131,12 @@ function showReceipt(r){
  <button type="button" id="shareBill" hidden>Chia sẻ PDF</button>
  <a id="viewBill" hidden target="_blank" rel="noopener">Mở PDF</a>
  </div>
- <small id="billStatus" role="status"></small>`)
+ <small id="billStatus" role="status"></small>
+ ${db.access==='owner'?'<div class="counter billAdmin"><button id="editBill">Sửa phiếu</button><button class="voidBill" id="deleteBill">Xóa phiếu</button></div>':''}`)
+ if(db.access==='owner'){
+  $('#editBill').onclick=()=>correctReceipt(r,false)
+  $('#deleteBill').onclick=()=>correctReceipt(r,true)
+ }
  setupReceipt(receiptNo(r.id))
 }
 
@@ -188,5 +197,54 @@ function bindPhotoEditor(form,c){
    finally{form.inert=false;save.disabled=false}
   }
   request({op:'service',...data,kind:f.kind.value,price:Number(f.price.value)/1000,id:c?.id,revision:c?.revision})
+ }
+}
+
+function correctReceipt(r,remove){
+ if(db.access!=='owner')return
+ const deposit=db.details?.[r.visit]?.paid||0
+ const fixed=r.voucher?r.lines:r.walk_in?[]:r.lines.slice(0,1)
+ const warning=r.walk_in?'Phiếu sẽ được gỡ khỏi sổ thu và doanh thu.':'Lịch hẹn sẽ trở lại Chờ thu. Tiền cọc được giữ nguyên.'
+ openSheet(remove?'Xóa phiếu thu?':'Sửa phiếu thu',`<form id="correctBill">
+ <div class="billSummary"><small>${receiptNo(r.id)} · ${stamp(r.paid_at)}</small>
+ <b>${esc(r.customer)} · ${money(r.total)}</b>${deposit?'<small>Đã cọc '+money(deposit)+'</small>':''}</div>
+ ${remove?`<div>${warning} Thao tác này không chuyển tiền hoàn cho khách.
+ ${r.voucher?'Voucher tại quầy sẽ được gỡ khỏi phiếu.':''}</div>`:`
+ <label>Tên trên phiếu<input name="customer" required minlength="2" maxlength="80" value="${esc(r.customer)}"></label>
+ <label>Hình thức thu<select name="method"><option value="cash">Tiền mặt</option><option value="transfer">Chuyển khoản</option></select></label>
+ ${fixed.length?'<div><small>'+(r.voucher?'Giữ nguyên các khoản đã áp dụng voucher':'Giá đã chốt khi đặt lịch')+'</small>'+saleLines(fixed)+'</div>':''}
+ <div id="billRows"></div>
+ ${r.voucher?'':'<button id="addFee" type="button">＋ Thêm khoản thu</button>'}
+ <label>Tổng giảm tại quầy (₫)<input type="number" name="discount" required inputmode="numeric" min="0" step="1000" value="${r.discount*1000}" ${r.voucher?'readonly':''}></label>
+ <output id="billTotal" class="billSummary"></output>`}
+ <label>Lý do ${remove?'xóa':'sửa'} phiếu<input name="reason" required minlength="2" maxlength="200" placeholder="Ví dụ, nhập nhầm khi thu tiền"></label>
+ <div class="counter"><button type="button" id="backBill">Quay lại</button><button class="${remove?'voidBill':'primary'}" id="applyBill">${remove?'Xác nhận xóa':'Lưu thay đổi'}</button></div>
+ </form>`)
+ const form=$('#correctBill'),fields=form.elements,rows=$('#billRows')
+ $('#backBill').onclick=()=>showReceipt(r)
+ function values(){
+  const lines=fixed.concat([...rows.children].map(row=>({label:row.children[0].value.trim(),price:+row.children[1].value/1000})))
+  return {customer:fields.customer.value.trim(),method:fields.method.value,discount:+fields.discount.value/1000,lines}
+ }
+ function refresh(){
+  const {lines,discount}=values()
+  const total=lines.reduce((sum,item)=>sum+item.price,0)-discount
+  const error=!lines.length?'Cần ít nhất một khoản thu.':total<deposit?(deposit?'Tổng phải từ '+money(deposit)+' (tiền cọc).':'Giảm giá vượt quá tiền thu.'):''
+  $('#applyBill').disabled=!!error
+  $('#billTotal').textContent=error||'Tổng mới · '+money(total)+(total===r.total?'':(total>r.total?'  (+':'  (−')+money(Math.abs(total-r.total))+')')
+ }
+ if(!remove){
+  fields.method.value=r.method
+  for(const line of r.lines.slice(fixed.length))rows.append(saleItem(line,refresh))
+  if(!r.voucher)$('#addFee').onclick=()=>{
+   if(rows.children.length>=30)return
+   rows.append(saleItem(null,refresh));rows.lastChild.firstChild.focus();refresh()
+  }
+  form.oninput=refresh
+  refresh()
+ }
+ form.onsubmit=e=>{
+  e.preventDefault()
+  request({op:remove?'receipt_delete':'receipt_edit',receipt:r.id,revision:r.revision,reason:fields.reason.value.trim(),...remove?{}:values()})
  }
 }

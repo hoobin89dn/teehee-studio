@@ -60,5 +60,39 @@ await studio('prefs',{phone,birthday:await q("(now() at time zone 'Asia/Ho_Chi_M
 state=await studio('campaign',{amount:30})
 assert.equal(state.rewards.length,1)
 assert.equal((await studio('campaign',{amount:30})).rewards.length,1)
+const bill=state.receipts[0]
+const edit={op:'receipt_edit',receipt:bill.id,revision:bill.revision,lines:bill.lines,customer:'Tên đúng',discount:48,method:'transfer',reason:'Sai tiền'}
+await assert.rejects(admin(edit,token),/restricted/)
+await assert.rejects(admin({...edit,discount:250}),/sale_invalid/)
+state=await admin(edit)
+assert.equal(state.receipts[0].total,240)
+assert.equal(state.ops.find(o=>o.kind==='earned').amount,11.25)
+await assert.rejects(admin(edit),/receipt_changed/)
+state=await admin({...edit,revision:state.receipts[0].revision,op:'receipt_delete'})
+assert.equal(state.receipts.length,0)
+assert.equal(state.visits.find(v=>v.id===bill.visit).stage,'active')
+assert.equal(state.visits.find(v=>v.id===bill.visit).total,288)
+assert.equal(state.details[bill.visit].paid,50)
+assert(!state.ops.some(o=>o.kind==='earned'))
+const walk={op:'settle',receipt:crypto.randomUUID(),phone,customer:'Khách mới',lines:[{label:'Gel',price:100}],method:'cash',discount:0,expected:100}
+state=await admin(walk)
+const walkBill=state.receipts[0]
+state=await admin({...edit,receipt:walkBill.id,revision:walkBill.revision,lines:walk.lines,discount:10})
+assert.equal(state.visits.find(v=>v.id===walkBill.visit).total,90)
+state=await admin({...edit,receipt:walkBill.id,revision:state.receipts[0].revision,op:'receipt_delete'})
+assert(!state.visits.some(v=>v.id===walkBill.visit))
+await assert.rejects(admin(walk),/receipt_changed/)
+for(const role of ['cashier','manager']){
+ await studio('hire',{role,kind:'desk',lo:540,hi:1200,username:role,label:role,password})
+ const user=await sql('teehee_login($1,$2)',role,password)
+ for(const op of ['receipt_edit','receipt_delete'])await assert.rejects(admin({...edit,op},user.token),/restricted/)
+}
+const promo={...walk,receipt:crypto.randomUUID(),voucher:'TEEHEE',expected:95}
+state=await admin(promo)
+const voucherBill=state.receipts[0]
+const change={...edit,receipt:promo.receipt,revision:voucherBill.revision,lines:promo.lines}
+await assert.rejects(admin(change),/receipt_voucher/)
+state=await admin({...change,discount:5})
+assert.equal(state.receipts[0].total,95)
 console.log('Operations, role gates, shift, parallel, shade, deposit, commission, review, campaign OK')
 }finally{await db.close()}

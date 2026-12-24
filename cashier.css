@@ -55,3 +55,8 @@
  #paperBill h2{break-after:avoid;page-break-after:avoid}
 }
 #shareBill[hidden]+#viewBill{grid-column:1/-1}
+.billAdmin{border-top:1px solid var(--line);padding-top:14px}
+#sheet .voidBill{background:#fff0ed;color:#9d252b;border-color:#e9bbb7}
+.billSummary{display:grid;gap:5px;padding:14px;background:#f7e8e6;color:var(--wine);border-radius:14px;font-weight:600}
+#billRows:empty{display:none}
+#applyBill:disabled{opacity:.5}
