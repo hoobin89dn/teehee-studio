@@ -41,14 +41,17 @@
  #stats strong{overflow-wrap:anywhere}
  #sheet .saleItem input{font-size:16px}
 }
+.billTools{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.billTools a{padding:13px 4px;border-radius:13px;text-align:center;text-decoration:none;color:var(--wine);font:550 14px/24px system-ui;background:#f7e8e6}
+.billTools #saveBill{background:var(--wine);color:white}
+#saveBill[aria-disabled]{opacity:.65}
+#billStatus{display:block;margin-top:10px;line-height:1.55}
+#paperBill{display:none}
 @media print{
- body:has(#printBill){padding:0;background:white}
- body:has(#printBill)>:not(dialog),.sheetHead,#printBill,#notice{display:none!important}
- #sheet[open]{position:static;margin:0;max-height:none;width:100%;box-shadow:none;background:white;overflow:visible}
- #sheet::backdrop{background:white}
- .slip{border:none;padding:0}
+ body.printingBill{padding:0;background:white;overflow:visible;max-width:none}
+ body.printingBill>:not(#paperBill),body.printingBill #sheet::backdrop{display:none!important}
+ #paperBill{display:block;border:none;padding:0;margin:0 auto;max-width:105mm;color:black;overflow-wrap:anywhere}
+ #paperBill .billLine{break-inside:avoid;page-break-inside:avoid}
+ #paperBill h2{break-after:avoid;page-break-after:avoid}
 }
-@media print{
- .slip .billLine{break-inside:avoid;page-break-inside:avoid}
- .slip h2{break-after:avoid;page-break-after:avoid}
-}
+#shareBill[hidden]+#viewBill{grid-column:1/-1}

@@ -121,8 +121,14 @@ function showReceipt(r){
  <div class="billLine"><strong>Đã thu</strong><strong>${money(r.total)}</strong></div>
  ${db.details?.[r.visit]?.paid?'<p>Đã bao gồm cọc chuyển khoản '+money(db.details[r.visit].paid)+'</p>':''}
  <small>${r.phone?'Tích lũy '+Math.floor(r.total/10)+' điểm · ':''}Cảm ơn bạn đã ghé TeeHee!</small></div>
- <button class="primary" id="printBill">In / Lưu PDF</button>`)
- $('#printBill').onclick=()=>window.print()
+ <div class="billTools">
+ <button type="button" id="printBill">In bill</button>
+ <a id="saveBill" aria-disabled="true">Đang tạo PDF…</a>
+ <button type="button" id="shareBill" hidden>Chia sẻ PDF</button>
+ <a id="viewBill" hidden target="_blank" rel="noopener">Mở PDF</a>
+ </div>
+ <small id="billStatus" role="status"></small>`)
+ setupReceipt(receiptNo(r.id))
 }
 
 async function squarePhoto(file){
