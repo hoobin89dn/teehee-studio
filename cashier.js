@@ -89,23 +89,44 @@ function checkout(v){
   request({...p,phone:normalizePhone(p.phone||''),op:'quote',receipt,visit:v?.id,revision:v&&activity(v).revision,discount:+p.discount/1000,lines:items()})
  }
 }
+function billTools(draft){
+ return ` <div class="billTools">
+ <button type="button" id="${draft?'printDraft':'printBill'}">${draft?'In bill tạm':'In bill'}</button>
+ <a id="saveBill" aria-disabled="true">Đang tạo PDF…</a>
+ <button type="button" id="shareBill" hidden>Chia sẻ PDF</button>
+ <a id="viewBill" hidden target="_blank" rel="noopener">Mở PDF</a>
+ </div>
+ <small id="billStatus" role="status"></small>
+`
+}
 function showQuote(q,p){
  $('#sale').hidden=true
  const deposit=q.deposit||0,due=q.total-deposit
  const m=merchant(),transfer=p.method==='transfer'&&due>0
  const ref=receiptNo(p.receipt)
- $('#payment').innerHTML=`<div class="slip">${saleLines(q.lines)}
- <div class="billLine"><span>Giảm thêm và voucher tại quầy</span><b>−${money(q.discount)}</b></div>
+ const customer=db.visits?.find(v=>v.id===p.visit)?.customer||p.customer?.trim()||'Khách lẻ'
+ $('#payment').innerHTML=`<div class="slip draftSlip">
+ <h2>TeeHee Studio</h2>
+ <div class="draftLabel">TẠM TÍNH · Chưa xác nhận thu</div>
+ <small>${ref} · ${stamp(Date.now())}</small>
+ <p>${esc(customer)} · ${paymentName(p.method)}</p>
+ ${saleLines(q.lines)}
+ ${q.discount?'<div class="billLine"><span>Giảm giá và voucher</span><b>−'+money(q.discount)+'</b></div>':''}
  ${deposit?'<p>Đã nhận cọc · '+money(deposit)+'</p>':''}
- <div class="billLine"><strong>Cần thu</strong><strong>${money(due)}</strong></div></div>
- ${transfer?(m?`<div class="qrPanel"><div id="payQR"></div><b>${esc(banks[m.bin])} · ${m.account}</b><br>${esc(m.recipient)}<br>${ref}</div>`:'<p>Chưa cấu hình VietQR. Có thể nhận chuyển khoản thủ công hoặc cài đặt trong tab Thu ngân.</p>'):''}
+ <div class="billLine"><strong>Cần thu</strong><strong>${money(due)}</strong></div>
+ ${transfer&&m?`<div class="qrPanel"><div id="payQR"></div><b>${esc(banks[m.bin])} · ${esc(m.account)}</b><br><span>${esc(m.recipient)}</span><br><small>${ref}</small></div>`:''}
+ </div>
+ ${transfer&&!m?'<p>Chưa cấu hình VietQR. Có thể nhận chuyển khoản thủ công hoặc cài đặt trong tab Thu ngân.</p>':''}
  <p>${transfer?'Kiểm tra tiền đã vào tài khoản. VietQR không tự xác nhận giao dịch.':'Hình thức · '+paymentName(p.method)}</p>
+ ${billTools(true)}
  <div class="counter"><button id="backSale">← Chỉnh sửa</button><button class="primary" id="settleSale">Xác nhận đã thu</button></div>`
+ let qr
  if(transfer&&m){
-  const qr=qrcode(0,'M')
+  qr=qrcode(0,'M')
   qr.addData(vietQR(m.bin,m.account,due*1000,ref),'Byte');qr.make()
   $('#payQR').innerHTML=qr.createSvgTag({cellSize:5,margin:20,scalable:true})
  }
+ setupReceipt(ref,{draft:true,qr})
  sheet.scrollTop=0
  $('#backSale').onclick=()=>{$('#payment').replaceChildren();$('#sale').hidden=false;$('#notice').textContent=''}
  $('#settleSale').onclick=()=>{
@@ -145,13 +166,7 @@ function showReceipt(r){
  <div class="billLine"><strong>Đã thu</strong><strong>${money(r.total)}</strong></div>
  ${db.details?.[r.visit]?.paid?'<p>Đã bao gồm cọc chuyển khoản '+money(db.details[r.visit].paid)+'</p>':''}
  <small>${r.phone?'Tích lũy '+Math.floor(r.total/10)+' điểm · ':''}Cảm ơn bạn đã ghé TeeHee!</small></div>
- <div class="billTools">
- <button type="button" id="printBill">In bill</button>
- <a id="saveBill" aria-disabled="true">Đang tạo PDF…</a>
- <button type="button" id="shareBill" hidden>Chia sẻ PDF</button>
- <a id="viewBill" hidden target="_blank" rel="noopener">Mở PDF</a>
- </div>
- <small id="billStatus" role="status"></small>
+ ${billTools(false)}
  ${db.access==='owner'?'<div class="counter billAdmin"><button id="editBill">Sửa phiếu</button><button class="voidBill" id="deleteBill">Xóa phiếu</button></div>':''}`)
  if(db.access==='owner'){
   $('#editBill').onclick=()=>correctReceipt(r,false)

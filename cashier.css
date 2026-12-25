@@ -96,3 +96,13 @@
 .lineAmount output{font-size:16px;color:var(--wine);font-weight:650}
 .billUnits{display:block;color:var(--muted);font-size:13px}
 #scanRows .saleItem{margin:5px 0}
+.draftSlip h2{margin:0 0 6px}
+.draftLabel{color:var(--wine);font-size:15px;font-weight:700;margin-bottom:6px}
+.draftSlip .qrPanel{padding:8px 0;border:none;break-inside:avoid}
+.draftSlip .qrPanel svg{display:block;width:min(100%,275px);margin:auto}
+#printDraft{color:var(--wine);border-color:var(--wine);font-weight:650}
+#printDraft:hover{background:#f7e8e6}
+@media print{
+ #paperBill .draftLabel{color:black;border:1px solid;padding:5px;text-align:center}
+ #paperBill .qrPanel svg{width:min(100%,44mm)}
+}
