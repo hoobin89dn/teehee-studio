@@ -60,3 +60,18 @@
 .billSummary{display:grid;gap:5px;padding:14px;background:#f7e8e6;color:var(--wine);border-radius:14px;font-weight:600}
 #billRows:empty{display:none}
 #applyBill:disabled{opacity:.5}
+#scanStart,.scanBar{display:flex;gap:8px;align-items:center;justify-content:space-between;flex-wrap:wrap}
+#scanStart{background:#f6e5df;color:var(--wine);font-weight:700;min-height:52px}
+#scanStart span{font-size:12px;font-weight:500}
+.scanBar{margin:10px 0}
+.scanBar button{flex:1;min-height:48px}
+#billScanner img{display:block;width:100%;max-height:42vh;object-fit:contain;background:#f3ebe7;border-radius:14px;margin:12px 0}
+#scanMessage,#scanReview small{font-size:13px}
+#scanRows>div{padding:8px;border-bottom:1px solid var(--line)}
+#scanRows .saleItem{margin:4px 0;grid-template-columns:minmax(0,1fr) minmax(94px,.8fr) 36px}
+#billScanner .warn{background:#fff0ce;color:#7a4605;border-radius:12px}
+#sheet .scanAccept{display:flex;align-items:center;gap:10px}
+#sheet .scanAccept input{width:21px;min-height:21px;margin:0;accent-color:var(--wine)}
+#applyScan:disabled{opacity:.5}
+#billScanner img.expanded{max-height:none}
+#forgetBill{font-size:12px;background:transparent;border:none;text-decoration:underline}

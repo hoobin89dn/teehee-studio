@@ -51,6 +51,7 @@ function checkout(v){
  const receipt=crypto.randomUUID()
  openSheet(v?'Thanh toán lịch hẹn':'Bán tại quầy',`<form id="sale">
  ${v?`<div class="preview"><div><b>${esc(v.customer)} · ${v.phone}</b><small>${v.services.map(id=>esc(db.catalog[id].label)).join(' + ')}</small><strong>${money(v.total)}</strong><small>Giá đã chốt khi đặt lịch</small></div></div>`:`
+ <button type="button" id="scanStart">Quét bill viết tay <span>Chụp / Chọn ảnh ›</span></button>
  <label>Số điện thoại · Tùy chọn<input name="phone" type="tel" maxlength="22" placeholder="Để trống nếu khách lẻ"></label>
  <label>Tên khách<input name="customer" maxlength="80" minlength="2" placeholder="Khách lẻ"></label>`}
  <label>Thêm dịch vụ<select id="salePick"><option value="">Chọn từ menu…</option>${db.catalog.map(c=>`<option value="${c.id}">${esc(c.label)} · ${money(c.price)}</option>`).join('')}</select></label>
@@ -71,6 +72,7 @@ function checkout(v){
   const row=saleItem(c,estimate)
   lines.append(row);dirty=true;estimate()
  }
+ if(!v)enableBillScan(form,lines,add)
  $('#salePick').onchange=e=>{if(e.target.value)add(db.catalog[+e.target.value]);e.target.value=''}
  $('#extra').onclick=()=>add()
  if(!v)fields.phone.onchange=()=>{
