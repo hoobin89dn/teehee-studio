@@ -63,7 +63,7 @@ function receiptPDF(slip,number,font,{draft,qr}){
   const price=row?node.lastElementChild.textContent:''
   const label=(row?node.firstElementChild:node).textContent.normalize('NFC')
   const lines=doc.splitTextToSize(label,89-(row?doc.getTextWidth(price)+5:0))
-  const gap=draft?3:4
+  const gap=draft?2:4
   const height=lines.length*5+gap
   if(y+height>143)nextPage()
   doc.setFontSize(size).setTextColor(heading||total||banner?wine:ink)

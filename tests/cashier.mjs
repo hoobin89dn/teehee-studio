@@ -16,7 +16,7 @@ async function start(width){
    await route.fulfill({json:result.rows[0].data})
   }catch(e){errors.push(e.message);await route.fulfill({status:400,json:{message:e.message}})}
  })
- await page.goto((process.argv[2]||'http://localhost:8857/')+'admin.html?v=62')
+ await page.goto((process.argv[2]||'http://localhost:8857/')+'admin.html?v=621')
  await page.click('#alternate');await page.fill('#key','test');await page.click('#login .primary')
  await page.click('#tabs button:nth-child(2)')
  return page
