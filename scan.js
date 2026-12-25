@@ -167,7 +167,7 @@ if(typeof document==='undefined'){
 function scanOffscreen(pixels,patterns){
  if(!window.Worker)return readBill(billGrid(pixels),patterns)
  return new Promise((resolve,reject)=>{
-  const worker=new Worker('scan.js?v=56')
+  const worker=new Worker('scan.js?v=57')
   const stop=()=>{worker.terminate();clearTimeout(timer)}
   const timer=setTimeout(()=>{stop();reject(Error('timeout'))},20000)
   worker.onerror=()=>{stop();reject(Error('worker'))}
@@ -184,13 +184,17 @@ function enableBillScan(form,lines,add){
  panel.innerHTML=`<div class="scanBar"><button type="button" id="scanBack">← Quay lại</button><b>Quét bill viết tay</b></div>
  <small>Thử nghiệm · Hóa đơn xanh 15 dòng. Chụp thẳng, đủ bốn góc bảng, chữ rõ. Ảnh chỉ được xử lý trên thiết bị này.</small>
  <div class="scanBar"><button type="button" class="primary" id="takeBill">Chụp ảnh</button><button type="button" id="pickBill">Chọn ảnh</button></div>
- <input hidden type="file" id="billCamera" capture="environment" accept="image/*"><input hidden type="file" id="billPhoto" accept="image/*">
+ <div id="billLive" hidden>
+ <video muted playsinline autoplay id="billVideo" aria-label="Camera chụp hóa đơn"></video>
+ <div class="scanBar"><button type="button" id="cancelBillCamera">Tắt camera</button><button class="primary" type="button" id="snapBill" disabled>Chụp bill</button></div>
+ </div>
+ <input hidden type="file" id="billPhoto" accept="image/*">
  <button type="button" id="forgetBill" hidden>Xóa mẫu đã học trên máy</button>
  <div id="scanMessage" role="status"></div><div id="scanResult"></div>`
  const msg=$('#scanMessage'),result=$('#scanResult')
  let seq=0
  function toggle(open){
-  seq++;form.hidden=open;panel.hidden=!open
+  seq++;stopCamera();form.hidden=open;panel.hidden=!open
   result.replaceChildren();msg.textContent='';$('#notice').textContent='';sheet.scrollTop=0
  }
  const forget=$('#forgetBill')
@@ -205,43 +209,140 @@ function enableBillScan(form,lines,add){
   toggle(true)
  }
  $('#scanBack').onclick=()=>toggle(false)
- for(const [button,input] of [['#takeBill','#billCamera'],['#pickBill','#billPhoto']]){
-  const picker=$(input)
-  $(button).onclick=()=>picker.click()
-  picker.onchange=async()=>{
-   const file=picker.files[0]
-   if(!file)return
-   picker.value=''
-   const current=++seq
-   result.replaceChildren()
-   msg.textContent='Đang đọc các dòng trên bill…'
-   const src=URL.createObjectURL(file)
-   try{
-    const image=new Image()
-    image.src=src
-    await image.decode()
-    if(current!==seq||!panel.isConnected)return
-    image.alt='Ảnh hóa đơn để đối chiếu'
-    image.onclick=()=>image.classList.toggle('expanded')
-    result.append(image)
-    const canvas=document.createElement('canvas')
-    const w=canvas.width=720,h=canvas.height=Math.round(720*image.naturalHeight/image.naturalWidth)
-    if(h<450||h>1700)throw Error('grid')
-    const ctx=canvas.getContext('2d')
-    ctx.drawImage(image,0,0,w,h)
-    const response=await fetch('bill-patterns.json?v=56',{signal:AbortSignal.timeout(12000)})
-    const patterns=await response.json()
-    if(current!==seq||!panel.isConnected)return
-    const local=billMemory()
-    for(const key of ['names','amounts'])patterns[key]=local[key].concat(patterns[key])
-    const data=await scanOffscreen(ctx.getImageData(0,0,w,h),patterns)
-    if(current!==seq||!panel.isConnected)return
-    if(!data.rows.length)throw Error('grid')
-    msg.textContent='Đối chiếu từng dòng trước khi thêm. Tên và thành tiền chỉ là gợi ý.'
-    review(data)
-   }catch(e){
-    if(current===seq)msg.textContent=e.message==='grid'?'Chưa nhận ra bảng hoặc chữ viết. Chụp gần hơn, đủ khung xanh hoặc quay lại nhập tay.':'Chưa đọc được ảnh. Thử ảnh JPG hoặc PNG và kiểm tra kết nối.'
-   }finally{URL.revokeObjectURL(src)}
+ const camera=$('#billLive'),video=$('#billVideo'),snap=$('#snapBill'),start=$('#takeBill')
+ let stream,previewTimer,opening=false
+ function stopCamera(){
+  opening=false
+  clearTimeout(previewTimer)
+  stream?.getTracks().forEach(t=>t.stop())
+  stream=null
+  video.srcObject=null
+  result.hidden=false
+  camera.hidden=true
+  snap.disabled=true
+  start.disabled=false
+ }
+ function suspend(){
+  if(!stream&&!opening)return
+  seq++
+  stopCamera()
+  msg.textContent='Camera đã tắt. Bấm Chụp ảnh để mở lại.'
+ }
+ const cleanup=new AbortController()
+ const visibility=()=>{if(document.hidden)suspend()}
+ document.addEventListener('visibilitychange',visibility,{signal:cleanup.signal})
+ window.addEventListener('pagehide',suspend,{signal:cleanup.signal})
+ const observer=new MutationObserver(()=>{
+  if(panel.isConnected)return
+  seq++
+  stopCamera()
+  cleanup.abort()
+  observer.disconnect()
+ })
+ observer.observe(inside,{childList:true})
+ $('#cancelBillCamera').onclick=()=>{suspend();msg.textContent=''}
+ start.onclick=async()=>{
+  if(opening||stream)return
+  if(!navigator.mediaDevices?.getUserMedia){
+   msg.textContent='Không mở được camera trong trình duyệt này. Hãy dùng Chrome hoặc chọn ảnh có sẵn.'
+   return
+  }
+  const current=++seq
+  opening=true
+  start.disabled=true
+  msg.textContent='Đang mở camera… Chọn Cho phép nếu Chrome hỏi quyền.'
+  try{
+   const live=await navigator.mediaDevices.getUserMedia({
+    audio:false,video:{facingMode:{ideal:'environment'},width:{ideal:1280},height:{ideal:960},frameRate:{ideal:20}}
+   })
+   if(current!==seq||!panel.isConnected||document.hidden){
+    live.getTracks().forEach(t=>t.stop())
+    if(current===seq)stopCamera()
+    return
+   }
+   stream=live
+   live.getVideoTracks()[0].onended=()=>{if(stream===live)suspend()}
+   video.srcObject=live
+   result.hidden=true
+   camera.hidden=false
+   previewTimer=setTimeout(()=>{
+    if(current!==seq)return
+    suspend()
+    msg.textContent='Camera không hiện hình. Thử mở lại hoặc chọn ảnh có sẵn.'
+   },10000)
+   await video.play()
+   if(current!==seq)return
+   clearTimeout(previewTimer)
+   opening=false
+   snap.disabled=false
+   msg.textContent='Giữ máy dọc, lấy đủ bốn góc bảng xanh rồi bấm Chụp bill.'
+   camera.scrollIntoView({block:'center'})
+  }catch(e){
+   if(current!==seq)return
+   stopCamera()
+   msg.textContent=e.name==='NotAllowedError'
+    ?'Chrome chưa được phép dùng camera. Nhấn biểu tượng cạnh địa chỉ trang → Quyền → Máy ảnh → Cho phép, hoặc chọn ảnh có sẵn.'
+    :'Không mở được camera. Đóng ứng dụng đang dùng máy ảnh rồi thử lại hoặc chọn ảnh có sẵn.'
+  }
+ }
+ snap.onclick=()=>{
+  if(!stream||!video.videoWidth||!video.videoHeight){
+   msg.textContent='Chờ hình ảnh hiện rõ rồi chụp lại.'
+   return
+  }
+  if(video.videoWidth>video.videoHeight){
+   msg.textContent='Xoay điện thoại theo chiều dọc để chụp trọn bill.'
+   return
+  }
+  scan(video,video.videoWidth,video.videoHeight)
+ }
+ const picker=$('#billPhoto')
+ $('#pickBill').onclick=()=>{suspend();picker.click()}
+ picker.onchange=async()=>{
+  const file=picker.files[0]
+  if(!file)return
+  picker.value=''
+  const current=++seq
+  msg.textContent='Đang mở ảnh…'
+  const src=URL.createObjectURL(file)
+  try{
+   const image=new Image()
+   image.src=src
+   await image.decode()
+   if(current===seq&&panel.isConnected)scan(image,image.naturalWidth,image.naturalHeight)
+  }catch{
+   if(current===seq)msg.textContent='Chưa mở được ảnh. Hãy thử ảnh JPG hoặc PNG.'
+  }finally{URL.revokeObjectURL(src)}
+ }
+ async function scan(source,width,height){
+  const current=++seq
+  result.replaceChildren()
+  msg.textContent='Đang đọc các dòng trên bill…'
+  try{
+   const canvas=document.createElement('canvas')
+   const w=720,h=Math.round(w*height/width)
+   if(h<450||h>1700)throw Error('grid')
+   canvas.width=w;canvas.height=h
+   const ctx=canvas.getContext('2d')
+   ctx.drawImage(source,0,0,w,h)
+   stopCamera()
+   canvas.setAttribute('aria-label','Ảnh hóa đơn để đối chiếu')
+   canvas.onclick=()=>canvas.classList.toggle('expanded')
+   result.append(canvas)
+   const response=await fetch('bill-patterns.json?v=56',{signal:AbortSignal.timeout(12000)})
+   const patterns=await response.json()
+   if(current!==seq||!panel.isConnected)return
+   const local=billMemory()
+   for(const key of ['names','amounts'])patterns[key]=local[key].concat(patterns[key])
+   const data=await scanOffscreen(ctx.getImageData(0,0,w,h),patterns)
+   if(current!==seq||!panel.isConnected)return
+   if(!data.rows.length)throw Error('grid')
+   msg.textContent='Đối chiếu từng dòng trước khi thêm. Tên và thành tiền chỉ là gợi ý.'
+   review(data)
+  }catch(e){
+   if(current!==seq)return
+   stopCamera()
+   msg.textContent=e.message==='grid'?'Chưa nhận ra bảng hoặc chữ viết. Chụp gần hơn, đủ khung xanh hoặc quay lại nhập tay.':'Chưa đọc được ảnh. Thử ảnh JPG hoặc PNG và kiểm tra kết nối.'
   }
  }
  function review({rows,total,notes}){

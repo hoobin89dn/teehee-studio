@@ -158,7 +158,14 @@ window.addEventListener('DOMContentLoaded',()=>{
  startSession(saved.token,saved.until)
  request()
 })
-window.addEventListener('pageshow',e=>{if(e.persisted)location.reload()})
+window.addEventListener('pageshow',e=>{
+ if(!e.persisted)return
+ if(!sheet.open||!session)return location.reload()
+ let saved
+ try{saved=JSON.parse(sessionStorage.getItem(sessionKey))}catch{}
+ if(saved?.token!==key||!(saved.until>Date.now()))return location.reload()
+ pollAlerts()
+})
 const tabs=[...$('#tabs').children]
 tabs.forEach((b,i)=>b.onclick=()=>{moduleName='';tab=i;queue='all';filter='all';subgroup=gelStyle='';find.value='';sort.replaceChildren();draw();window.scrollTo(0,0);if(tab===1||tab===4)pollAlerts()})
 day.onchange=mode.onchange=worker.onchange=find.oninput=draw

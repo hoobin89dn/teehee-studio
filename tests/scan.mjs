@@ -8,11 +8,11 @@ try{
  const files=process.argv.slice(2).sort((a,b)=>a.split('image-').pop().localeCompare(b.split('image-').pop()))
  assert.equal(files.length,3,'Pass the three private retail bill photos in timestamp order')
  await p.route('**/rpc/**',route=>route.abort())
- await p.goto((process.env.BASE||'http://127.0.0.1:8857/')+'admin.html?v=56')
+ await p.goto((process.env.BASE||'http://127.0.0.1:8857/')+'admin.html?v=57')
  for(const [i,file] of files.entries()){
   await p.evaluate(()=>{db={catalog:[],customers:[]};checkout()})
   await p.tap('#scanStart')
-  assert.equal(await p.getAttribute('#billCamera','capture'),'environment')
+  assert.equal(await p.locator('input[capture]').count(),0)
   await p.setInputFiles('#billPhoto',file)
   await p.waitForSelector('#scanSum')
   console.log(i+1,await p.innerText('#scanSum'),await p.innerText('#scanReview small:first-child').catch(()=>''))
@@ -31,6 +31,56 @@ try{
   assert.equal(await p.evaluate(()=>localStorage.getItem(billMemoryKey)),null)
   await p.evaluate(()=>closeSheet())
  }
+ // Simulate camera permission denied and a live video track in the mobile viewport.
+ await p.evaluate(()=>{
+  checkout()
+  navigator.mediaDevices.getUserMedia=async()=>{throw new DOMException('blocked','NotAllowedError')}
+ })
+ await p.tap('#scanStart')
+ await p.tap('#takeBill')
+ assert.match(await p.innerText('#scanMessage'),/Quyền/)
+ assert(await p.isEnabled('#pickBill'))
+ await p.tap('#scanBack')
+ await p.fill('#sale [name=customer]','Thử camera')
+ await p.tap('#scanStart')
+ await p.setInputFiles('#billPhoto',files[2])
+ await p.waitForSelector('#scanReview')
+ await p.evaluate(()=>{
+  const source=document.querySelector('#scanResult canvas')
+  navigator.mediaDevices.getUserMedia=async options=>{
+   window.cameraOptions=options
+   const mock=document.createElement('canvas')
+   mock.width=source.width;mock.height=source.height
+   const stream=mock.captureStream(12)
+   window.track=stream.getVideoTracks()[0]
+   const timer=setInterval(()=>{
+    if(!stream.active)return clearInterval(timer)
+    mock.getContext('2d').drawImage(source,0,0)
+    stream.getVideoTracks()[0].requestFrame()
+   },80)
+   return stream
+  }
+ })
+ await p.tap('#takeBill')
+ await p.waitForSelector('#snapBill:enabled')
+ assert.equal(await p.evaluate(()=>cameraOptions.video.facingMode.ideal),'environment')
+ assert.equal(await p.evaluate(()=>cameraOptions.audio),false)
+ await p.tap('#cancelBillCamera')
+ assert.equal(await p.evaluate(()=>track.readyState),'ended')
+ await p.tap('#takeBill')
+ await p.waitForSelector('#snapBill:enabled')
+ await p.tap('#snapBill')
+ await p.waitForSelector('#scanSum')
+ assert.equal(await p.evaluate(()=>track.readyState),'ended')
+ assert.match(await p.innerText('#scanSum'),/240.000/)
+ await p.tap('#scanBack')
+ assert.equal(await p.inputValue('#sale [name=customer]'),'Thử camera')
+ await p.tap('#scanStart')
+ await p.tap('#takeBill')
+ await p.waitForSelector('#snapBill:enabled')
+ await p.evaluate(()=>closeSheet())
+ assert.equal(await p.evaluate(()=>track.readyState),'ended')
+ console.log('Camera permission, live capture, draft and stream cleanup OK')
  // Correct a line on a new draft and verify opt-in learning and removal.
  await p.evaluate(()=>checkout())
  await p.tap('#scanStart')
