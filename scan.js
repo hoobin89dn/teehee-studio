@@ -167,7 +167,7 @@ if(typeof document==='undefined'){
 function scanOffscreen(pixels,patterns){
  if(!window.Worker)return readBill(billGrid(pixels),patterns)
  return new Promise((resolve,reject)=>{
-  const worker=new Worker('scan.js?v=58')
+  const worker=new Worker('scan.js?v=59')
   const stop=()=>{worker.terminate();clearTimeout(timer)}
   const timer=setTimeout(()=>{stop();reject(Error('timeout'))},20000)
   worker.onerror=()=>{stop();reject(Error('worker'))}
@@ -223,18 +223,26 @@ function enableBillScan(form,lines,add){
  form.after(panel)
  panel.innerHTML=`<div class="scanBar"><button type="button" id="scanBack">← Quay lại</button><b>Quét bill viết tay</b></div>
  <small>Thử nghiệm · Hóa đơn xanh 15 dòng. Chụp thẳng, đủ bốn góc bảng, chữ rõ. Ảnh chỉ được xử lý trên thiết bị này.</small>
- <div class="scanBar"><button type="button" class="primary" id="takeBill">Chụp ảnh</button><label id="pickBill">Chọn ảnh<input type="file" aria-label="Chọn ảnh" id="billPhoto" accept="image/jpeg,image/png,image/webp"></label></div>
+ <div class="scanBar"><button type="button" class="primary" id="takeBill">Chụp ảnh</button><button type="button" id="pickBill">Chọn ảnh</button></div>
+ <input type="file" hidden id="billPhoto" accept="image/*">
+ <div id="scanMessage" role="status" aria-live="polite"></div>
+ <details id="billFallback">
+ <summary>Chọn từ Tệp trên điện thoại</summary>
+ <input type="file" id="billFiles" aria-label="Chọn tệp ảnh hóa đơn">
+ <small>Chọn ảnh trong mục Gần đây, Tải xuống hoặc thư mục DCIM.</small>
+ </details>
  <div id="billLive" hidden>
  <video muted playsinline autoplay id="billVideo" aria-label="Camera chụp hóa đơn"></video>
  <div class="scanBar"><button type="button" id="cancelBillCamera">Tắt camera</button><button class="primary" type="button" id="snapBill" disabled>Chụp bill</button></div>
  </div>
  <button type="button" id="pasteBill" hidden>Dán ảnh</button>
  <button type="button" id="forgetBill" hidden>Xóa mẫu đã học trên máy</button>
- <div id="scanMessage" role="status"></div><div id="scanResult"></div>`
+ <div id="scanResult"></div>`
  const msg=$('#scanMessage'),result=$('#scanResult')
  let seq=0
  function toggle(open){
   clearScanDraft()
+  fallback.open=false
   seq++;stopCamera();form.hidden=open;panel.hidden=!open
   result.replaceChildren();msg.textContent='';$('#notice').textContent='';sheet.scrollTop=0
  }
@@ -285,6 +293,7 @@ function enableBillScan(form,lines,add){
  $('#cancelBillCamera').onclick=()=>{suspend();msg.textContent=''}
  start.onclick=async()=>{
   if(opening||stream)return
+  fallback.open=false
   if(!navigator.mediaDevices?.getUserMedia){
    msg.textContent='Không mở được camera trong trình duyệt này. Hãy dùng Chrome hoặc chọn ảnh có sẵn.'
    return
@@ -338,22 +347,46 @@ function enableBillScan(form,lines,add){
   }
   scan(video,video.videoWidth,video.videoHeight)
  }
- const picker=$('#billPhoto')
- const preparePhoto=()=>{
+ const picker=$('#billPhoto'),files=$('#billFiles'),fallback=$('#billFallback')
+ function preparePhoto(){
   suspend()
   saveScanDraft(form,lines)
-  msg.textContent='Chọn ảnh bill trong thư viện. Nếu không mở được, hãy sao chép ảnh rồi chọn Dán ảnh.'
+  fallback.open=true
+  msg.textContent='Đã yêu cầu mở thư viện. Nếu chưa thấy ảnh, dùng nút chọn tệp bên dưới.'
  }
- picker.onclick=preparePhoto
- picker.oncancel=()=>{
-  clearScanDraft()
-  msg.textContent='Đã hủy chọn ảnh. Phiếu vẫn được giữ.'
+ $('#pickBill').onclick=()=>{
+  preparePhoto()
+  try{
+   // Keep this synchronous so the picker receives the original touch activation.
+   if(typeof picker.showPicker==='function')picker.showPicker()
+   else picker.click()
+  }catch{
+   msg.textContent='Trình duyệt không mở được thư viện. Hãy chọn tệp bên dưới hoặc dùng Dán ảnh.'
+  }
  }
- picker.onchange=()=>{
-  const file=picker.files[0]
-  picker.value=''
-  if(file)openPhoto(file)
-  else picker.oncancel()
+ files.onclick=()=>{
+  suspend()
+  saveScanDraft(form,lines)
+  msg.textContent='Đã yêu cầu mở Tệp. Nếu chưa mở, hãy sao chép ảnh rồi chọn Dán ảnh.'
+ }
+ for(const input of [picker,files]){
+  input.oncancel=()=>{
+   clearScanDraft()
+   msg.textContent='Đã hủy chọn ảnh. Phiếu vẫn được giữ.'
+  }
+  input.onchange=()=>{
+   const file=input.files[0]
+   input.value=''
+   if(!file)return input.oncancel()
+   fallback.open=false
+   if(file.type&&!/^image\/(jpeg|png|webp|heic|heif|avif)$/i.test(file.type)){
+    clearScanDraft()
+    fallback.open=true
+    msg.textContent='Tệp này không phải ảnh bill được hỗ trợ. Hãy chọn ảnh JPG, PNG hoặc WebP.'
+    return
+   }
+   openPhoto(file)
+  }
  }
  const paste=$('#pasteBill')
  paste.hidden=!navigator.clipboard?.read
@@ -372,6 +405,7 @@ function enableBillScan(form,lines,add){
  }
  async function openPhoto(file){
   const current=++seq
+  fallback.open=false
   saveScanDraft(form,lines)
   result.replaceChildren()
   msg.textContent='Đang mở ảnh…'
