@@ -21,6 +21,7 @@ let db,key='',tab=0,timer,seq=0
 let session=false
 const sessionKey='teehee.admin.session.v52'
 function forgetSession(){
+ clearScanDraft()
  try{sessionStorage.removeItem(sessionKey)}catch{}
 }
 function startSession(token,until=Date.now()+900000){
@@ -156,7 +157,7 @@ window.addEventListener('DOMContentLoaded',()=>{
  try{saved=JSON.parse(sessionStorage.getItem(sessionKey))}catch{}
  if(!/^[a-f0-9]{64}$/.test(saved?.token)||!Number.isFinite(saved.until)||saved.until<=Date.now())return forgetSession()
  startSession(saved.token,saved.until)
- request()
+ request().then(restoreScanDraft)
 })
 window.addEventListener('pageshow',e=>{
  if(!e.persisted)return

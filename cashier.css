@@ -79,3 +79,7 @@
 #billLive .scanBar{position:sticky;bottom:0;padding:6px 0;background:#fffaf7}
 #billScanner button:disabled{opacity:.55}
 #scanMessage{overflow-wrap:anywhere}
+#sheet #pickBill{position:relative;overflow:hidden;display:grid;place-items:center;flex:1;min-height:48px;border:1px solid var(--line);background:white;border-radius:13px;cursor:pointer}
+#sheet #pickBill:focus-within{outline:2px solid var(--wine)}
+#sheet #billPhoto{position:absolute;inset:0;width:100%;height:100%;opacity:0;margin:0;padding:0;cursor:pointer}
+#pasteBill{width:100%;margin:0 0 10px;background:#f7e8e6;border:0;color:var(--wine)}

@@ -167,13 +167,53 @@ if(typeof document==='undefined'){
 function scanOffscreen(pixels,patterns){
  if(!window.Worker)return readBill(billGrid(pixels),patterns)
  return new Promise((resolve,reject)=>{
-  const worker=new Worker('scan.js?v=57')
+  const worker=new Worker('scan.js?v=58')
   const stop=()=>{worker.terminate();clearTimeout(timer)}
   const timer=setTimeout(()=>{stop();reject(Error('timeout'))},20000)
   worker.onerror=()=>{stop();reject(Error('worker'))}
   worker.onmessage=e=>{stop();e.data?resolve(e.data):reject(Error('grid'))}
   worker.postMessage({pixels,patterns},[pixels.data.buffer])
  })
+}
+
+// Android can discard the browser tab while the system gallery is open.
+// Keep just the unsubmitted walk-in fields for the current tab and login.
+const scanDraftKey='teehee.gallery.draft'
+function clearScanDraft(){
+ try{sessionStorage.removeItem(scanDraftKey)}catch{}
+}
+function saveScanDraft(form,lines){
+ if(!session||!db)return
+ try{
+  const saved=JSON.parse(sessionStorage.getItem(sessionKey))
+  if(saved?.token!==key)return
+  const fields=Object.fromEntries(new FormData(form))
+  const rows=[...lines.children].map(row=>[row.children[0].value,row.children[1].value])
+  sessionStorage.setItem(scanDraftKey,JSON.stringify({until:saved.until,actor:db.actor,fields,rows}))
+ }catch{}
+}
+function restoreScanDraft(){
+ if(!db||!session||sheet.open)return
+ let draft
+ try{
+  draft=JSON.parse(sessionStorage.getItem(scanDraftKey))
+  clearScanDraft()
+  const saved=JSON.parse(sessionStorage.getItem(sessionKey))
+  if(!draft||draft.until!==saved?.until||draft.until<=Date.now()||draft.actor!==db.actor||
+   !['owner','cashier','manager'].includes(db.access)||!Array.isArray(draft.rows)||draft.rows.length>30)return
+ }catch{return}
+ tab=5;moduleName='';draw();checkout()
+ const fields=$('#sale').elements
+ for(const name of ['customer','phone','discount','voucher','method'])fields[name].value=draft.fields[name]??''
+ for(const [label,price] of draft.rows){
+  $('#extra').click()
+  const row=$('#extraLines').lastElementChild
+  row.children[0].value=label
+  row.children[1].value=price
+ }
+ $('#sale').dispatchEvent(new Event('input',{bubbles:true}))
+ $('#scanStart').click()
+ $('#scanMessage').textContent='Đã khôi phục phiếu sau khi Chrome tải lại. Vui lòng chọn lại ảnh hoặc dùng Dán ảnh.'
 }
 
 function enableBillScan(form,lines,add){
@@ -183,17 +223,18 @@ function enableBillScan(form,lines,add){
  form.after(panel)
  panel.innerHTML=`<div class="scanBar"><button type="button" id="scanBack">← Quay lại</button><b>Quét bill viết tay</b></div>
  <small>Thử nghiệm · Hóa đơn xanh 15 dòng. Chụp thẳng, đủ bốn góc bảng, chữ rõ. Ảnh chỉ được xử lý trên thiết bị này.</small>
- <div class="scanBar"><button type="button" class="primary" id="takeBill">Chụp ảnh</button><button type="button" id="pickBill">Chọn ảnh</button></div>
+ <div class="scanBar"><button type="button" class="primary" id="takeBill">Chụp ảnh</button><label id="pickBill">Chọn ảnh<input type="file" aria-label="Chọn ảnh" id="billPhoto" accept="image/jpeg,image/png,image/webp"></label></div>
  <div id="billLive" hidden>
  <video muted playsinline autoplay id="billVideo" aria-label="Camera chụp hóa đơn"></video>
  <div class="scanBar"><button type="button" id="cancelBillCamera">Tắt camera</button><button class="primary" type="button" id="snapBill" disabled>Chụp bill</button></div>
  </div>
- <input hidden type="file" id="billPhoto" accept="image/*">
+ <button type="button" id="pasteBill" hidden>Dán ảnh</button>
  <button type="button" id="forgetBill" hidden>Xóa mẫu đã học trên máy</button>
  <div id="scanMessage" role="status"></div><div id="scanResult"></div>`
  const msg=$('#scanMessage'),result=$('#scanResult')
  let seq=0
  function toggle(open){
+  clearScanDraft()
   seq++;stopCamera();form.hidden=open;panel.hidden=!open
   result.replaceChildren();msg.textContent='';$('#notice').textContent='';sheet.scrollTop=0
  }
@@ -236,6 +277,7 @@ function enableBillScan(form,lines,add){
   if(panel.isConnected)return
   seq++
   stopCamera()
+  clearScanDraft()
   cleanup.abort()
   observer.disconnect()
  })
@@ -297,25 +339,68 @@ function enableBillScan(form,lines,add){
   scan(video,video.videoWidth,video.videoHeight)
  }
  const picker=$('#billPhoto')
- $('#pickBill').onclick=()=>{suspend();picker.click()}
- picker.onchange=async()=>{
-  const file=picker.files[0]
-  if(!file)return
-  picker.value=''
-  const current=++seq
-  msg.textContent='Đang mở ảnh…'
-  const src=URL.createObjectURL(file)
-  try{
-   const image=new Image()
-   image.src=src
-   await image.decode()
-   if(current===seq&&panel.isConnected)scan(image,image.naturalWidth,image.naturalHeight)
-  }catch{
-   if(current===seq)msg.textContent='Chưa mở được ảnh. Hãy thử ảnh JPG hoặc PNG.'
-  }finally{URL.revokeObjectURL(src)}
+ const preparePhoto=()=>{
+  suspend()
+  saveScanDraft(form,lines)
+  msg.textContent='Chọn ảnh bill trong thư viện. Nếu không mở được, hãy sao chép ảnh rồi chọn Dán ảnh.'
  }
- async function scan(source,width,height){
+ picker.onclick=preparePhoto
+ picker.oncancel=()=>{
+  clearScanDraft()
+  msg.textContent='Đã hủy chọn ảnh. Phiếu vẫn được giữ.'
+ }
+ picker.onchange=()=>{
+  const file=picker.files[0]
+  picker.value=''
+  if(file)openPhoto(file)
+  else picker.oncancel()
+ }
+ const paste=$('#pasteBill')
+ paste.hidden=!navigator.clipboard?.read
+ paste.onclick=async()=>{
+  suspend()
   const current=++seq
+  try{
+   const entries=await navigator.clipboard.read()
+   const entry=entries.find(item=>item.types.some(t=>t.startsWith('image/')))
+   if(!entry)throw Error('empty')
+   const blob=await entry.getType(entry.types.find(t=>t.startsWith('image/')))
+   if(current===seq&&panel.isConnected)openPhoto(blob)
+  }catch{
+   if(current===seq)msg.textContent='Chưa dán được ảnh. Hãy sao chép ảnh bill và cho phép Chrome đọc bảng nhớ tạm.'
+  }
+ }
+ async function openPhoto(file){
+  const current=++seq
+  saveScanDraft(form,lines)
+  result.replaceChildren()
+  msg.textContent='Đang mở ảnh…'
+  let source,url
+  try{
+   if(file.size>20*1024*1024)throw Error('large')
+   if(window.createImageBitmap){
+    source=await createImageBitmap(file,{resizeWidth:720,resizeQuality:'low',imageOrientation:'from-image'})
+   }else{
+    if(file.size>6*1024*1024)throw Error('large')
+    source=new Image()
+    url=URL.createObjectURL(file)
+    source.src=url
+    await source.decode()
+   }
+   if(current!==seq||!panel.isConnected)return
+   const reading=scan(source,source.width,source.height,current)
+   source.close?.()
+   source=null
+   await reading
+  }catch(e){
+   if(current===seq)msg.textContent=e.message==='large'?'Ảnh quá lớn. Hãy chọn ảnh nhỏ hơn hoặc ảnh chụp màn hình bill.':'Chưa mở được ảnh. Hãy thử ảnh JPG, PNG hoặc WebP.'
+  }finally{
+   source?.close?.()
+   if(url)URL.revokeObjectURL(url)
+   if(panel.isConnected&&current===seq)clearScanDraft()
+  }
+ }
+ async function scan(source,width,height,current=++seq){
   result.replaceChildren()
   msg.textContent='Đang đọc các dòng trên bill…'
   try{

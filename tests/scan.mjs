@@ -8,12 +8,13 @@ try{
  const files=process.argv.slice(2).sort((a,b)=>a.split('image-').pop().localeCompare(b.split('image-').pop()))
  assert.equal(files.length,3,'Pass the three private retail bill photos in timestamp order')
  await p.route('**/rpc/**',route=>route.abort())
- await p.goto((process.env.BASE||'http://127.0.0.1:8857/')+'admin.html?v=57')
+ await p.goto((process.env.BASE||'http://127.0.0.1:8857/')+'admin.html?v=58')
  for(const [i,file] of files.entries()){
   await p.evaluate(()=>{db={catalog:[],customers:[]};checkout()})
   await p.tap('#scanStart')
   assert.equal(await p.locator('input[capture]').count(),0)
-  await p.setInputFiles('#billPhoto',file)
+  const [chooser]=await Promise.all([p.waitForEvent('filechooser'),p.tap('#pickBill')])
+  await chooser.setFiles(file)
   await p.waitForSelector('#scanSum')
   console.log(i+1,await p.innerText('#scanSum'),await p.innerText('#scanReview small:first-child').catch(()=>''))
   assert.equal(await p.locator('#scanRows>div').count(),[5,4,5][i])
@@ -31,6 +32,22 @@ try{
   assert.equal(await p.evaluate(()=>localStorage.getItem(billMemoryKey)),null)
   await p.evaluate(()=>closeSheet())
  }
+ await p.evaluate(()=>checkout())
+ await p.tap('#scanStart')
+ await p.setInputFiles('#billPhoto',{name:'error.jpg',mimeType:'image/jpeg',buffer:Buffer.from('invalid')})
+ await p.waitForFunction(()=>document.querySelector('#scanMessage').textContent.includes('Chưa mở được ảnh'))
+ await p.setInputFiles('#billPhoto',files[0])
+ await p.waitForSelector('#scanSum')
+ await p.evaluate(async()=>{
+  const blob=await new Promise(resolve=>document.querySelector('#scanResult canvas').toBlob(resolve))
+  navigator.clipboard.read=async()=>[{types:['image/png'],getType:async()=>blob}]
+  document.querySelector('#scanResult').replaceChildren()
+ })
+ await p.tap('#pasteBill')
+ await p.waitForSelector('#scanSum')
+ assert.match(await p.innerText('#scanSum'),/350.000/)
+ await p.evaluate(()=>closeSheet())
+ console.log('Gallery, invalid image retry and paste OK')
  // Simulate camera permission denied and a live video track in the mobile viewport.
  await p.evaluate(()=>{
   checkout()
