@@ -17,11 +17,11 @@ function applyRows(items){
   notice.textContent='Để thêm vào phiếu, hãy mở trang này từ Bán tại quầy trong phiên đăng nhập còn hạn.'
   return
  }
- draft.rows.push(...items.map(item=>[item.label,String(item.price*1000)]))
+ draft.rows.push(...items.map(item=>[item.label,String(item.rate*1000),String(item.qty)]))
  draft.imported=items.length
  try{sessionStorage.setItem(scanDraftKey,JSON.stringify(draft))}
  catch{notice.textContent='Không thể lưu phiếu tạm. Hãy quay lại thu ngân.';return}
- location.replace('admin.html?v=60')
+ location.replace('admin.html?v=61')
 }
 async function readPhoto(file){
  const id=++attempt

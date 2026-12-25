@@ -129,7 +129,7 @@ function readBill(grid,patterns){
   const qty=match(count,'counts',.83),rate=match(unit,'units',.84)
   const price=match(amount,'amounts',.91)
   rows.push({index:i+1,features:{names:name,amounts:amount},label:label||'',price:price??(qty&&rate?qty*rate:null),qty,rate,
-   uncertain:!label||!price||!!(qty&&rate&&qty*rate!==price)||!!(unit&&!rate)})
+   uncertain:!label||!price||!!(qty&&rate&&qty*rate!==price)||!!(unit&&!rate)||!!(count&&!qty)})
  }
  return {rows,total:totals.at(-1),notes}
 }
@@ -167,7 +167,7 @@ if(typeof document==='undefined'){
 function scanOffscreen(pixels,patterns){
  if(!window.Worker)return readBill(billGrid(pixels),patterns)
  return new Promise((resolve,reject)=>{
-  const worker=new Worker('scan.js?v=60')
+  const worker=new Worker('scan.js?v=61')
   const stop=()=>{worker.terminate();clearTimeout(timer)}
   const timer=setTimeout(()=>{stop();reject(Error('timeout'))},20000)
   worker.onerror=()=>{stop();reject(Error('worker'))}
@@ -188,7 +188,7 @@ function saveScanDraft(form,lines,fromGallery=false){
   const saved=JSON.parse(sessionStorage.getItem(sessionKey))
   if(saved?.token!==key)return
   const fields=Object.fromEntries(new FormData(form))
-  const rows=[...lines.children].map(row=>[row.children[0].value,row.children[1].value])
+  const rows=[...lines.children].map(row=>[row.firstElementChild.value,row.querySelector('.lineRate').value,row.querySelector('.lineQty').value])
   sessionStorage.setItem(scanDraftKey,JSON.stringify({until:saved.until,actor:db.actor,fields,rows,fromGallery}))
   return true
  }catch{}
@@ -206,11 +206,13 @@ function restoreScanDraft(){
  tab=5;moduleName='';draw();checkout()
  const fields=$('#sale').elements
  for(const name of ['customer','phone','discount','voucher','method'])fields[name].value=draft.fields[name]??''
- for(const [label,price] of draft.rows){
+ for(const [label,rate,qty=1] of draft.rows){
   $('#extra').click()
   const row=$('#extraLines').lastElementChild
   row.children[0].value=label
-  row.children[1].value=price
+  row.querySelector('.lineRate').value=rate
+  row.querySelector('.lineQty').value=qty
+  row.oninput()
  }
  $('#sale').dispatchEvent(new Event('input',{bubbles:true}))
  if(draft.imported){
@@ -230,7 +232,7 @@ function enableBillScan(form,lines,add){
  form.after(panel)
  panel.innerHTML=`<div class="scanBar"><button type="button" id="scanBack">← Quay lại</button><b>Quét bill viết tay</b></div>
  <small>Thử nghiệm · Hóa đơn xanh 15 dòng. Chụp thẳng, đủ bốn góc bảng, chữ rõ. Ảnh chỉ được xử lý trên thiết bị này.</small>
- <div class="scanBar"><button type="button" class="primary" id="takeBill">Chụp ảnh</button><a id="pickBill" href="bill.html?v=60">Chọn ảnh</a></div>
+ <div class="scanBar"><button type="button" class="primary" id="takeBill">Chụp ảnh</button><a id="pickBill" href="bill.html?v=61">Chọn ảnh</a></div>
 
  <div id="scanMessage" role="status" aria-live="polite"></div>
  <details id="billFallback">
@@ -486,7 +488,7 @@ function reviewBill(result,{rows,total,notes},existing,commit){
   <label class="scanAccept"><input name="learn" type="checkbox"> Nhớ mẫu tên dịch vụ và giá tôi sửa trên máy này</label>
   <button id="applyScan" class="primary">Thêm vào phiếu</button>`
   const list=$('#scanRows'),accepted=$('.scanAccept input'),written=check.elements.written
-  const items=()=>[...list.children].map(row=>({label:row.querySelector('input').value.trim(),price:+row.querySelector('input[type=number]').value/1000}))
+  const items=()=>[...list.children].map(box=>saleValues(box.querySelector('.saleItem')))
   function update(){
    accepted.checked=false
    const all=items(),sum=all.reduce((a,r)=>a+r.price,0)
@@ -500,11 +502,11 @@ function reviewBill(result,{rows,total,notes},existing,commit){
    const box=document.createElement('div')
    if(index)box.dataset.line=index
    const hint=document.createElement('small')
-   hint.textContent=(index?'Dòng '+index:'Bổ sung')+(qty&&rate?' · '+qty+' × '+money(rate):'')+(uncertain?' · Cần kiểm tra':'')
+   const units=qty||((rate&&price&&Number.isInteger(price/rate))?price/rate:1)
+   const unitPrice=rate||(price&&Number.isInteger(price/units)?price/units:null)
+   hint.textContent=(index?'Dòng '+index:'Bổ sung')+(price?' · Trên bill '+money(price):'')+(uncertain?' · Cần kiểm tra':'')
    if(uncertain)box.className='warn'
-   const row=saleItem(null,update)
-   row.firstChild.value=label||''
-   row.children[1].value=price?price*1000:''
+   const row=saleItem({label,qty:units,rate:unitPrice},update)
    row.lastChild.onclick=()=>{box.remove();update()}
    box.append(hint,row)
    list.append(box)

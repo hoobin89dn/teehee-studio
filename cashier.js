@@ -45,7 +45,7 @@ function setupBank(){
  }
  if(m)$('#removeBank').onclick=()=>{if(confirm('Xóa cấu hình VietQR trên thiết bị này?')){localStorage.removeItem(accountKey);closeSheet();draw()}}
 }
-const saleLines=lines=>lines.map(l=>`<div class="billLine"><span>${esc(l.label)}</span><b>${money(l.price)}</b></div>`).join('')
+const saleLines=lines=>lines.map(l=>`<div class="billLine"><span>${esc(l.label)}<small class="billUnits"> ${l.qty??1} × ${money(l.rate??l.price)}</small></span><b>${money(l.price)}</b></div>`).join('')
 function checkout(v){
  const held=v&&db.rewards.some(r=>r.visit===v.id)
  const receipt=crypto.randomUUID()
@@ -62,7 +62,7 @@ function checkout(v){
  <label>Hình thức thu<select name="method"><option value="cash">Tiền mặt</option><option value="transfer">Chuyển khoản</option></select></label>
  <small id="estimate"></small><button class="primary" id="quoteSale">Kiểm tra tổng tiền →</button></form><div id="payment"></div>`)
  const form=$('#sale'),fields=form.elements,lines=$('#extraLines')
- const items=()=>[...lines.children].map(row=>({label:row.children[0].value.trim(),price:Number(row.children[1].value)/1000}))
+ const items=()=>[...lines.children].map(saleValues)
  function estimate(){
   const sum=(v?.total||0)+items().reduce((a,i)=>a+i.price,0)-fields.discount.value/1000
   $('#estimate').textContent='Trước voucher bổ sung · '+money(sum)
@@ -112,12 +112,30 @@ function showQuote(q,p){
   if(confirm('Xác nhận đã nhận '+money(due)+' · '+paymentName(p.method)+'? Chỉ chủ tiệm có thể chỉnh sửa phiếu đã thu.'))request({...p,op:'settle',expected:q.total,deposit})
  }
 }
+function saleValues(row){
+ const qty=+row.querySelector('.lineQty').value
+ const rate=+row.querySelector('.lineRate').value/1000
+ return {label:row.firstElementChild.value.trim(),qty,rate,price:qty*rate}
+}
 function saleItem(c,estimate){
-  const row=document.createElement('div')
-  row.className='saleItem'
-  row.innerHTML=`<input aria-label="Nội dung" placeholder="Tên khoản thu" required maxlength="80" value="${esc(c?.label||'')}"><input aria-label="Giá (đồng)" placeholder="Giá ₫" required type="number" inputmode="numeric" min="1000" step="1000" max="10000000" value="${c?c.price*1000:''}"><button type="button" aria-label="Bỏ dòng">×</button>`
-  row.lastChild.onclick=()=>{row.remove();estimate()}
-  return row
+ const row=document.createElement('div')
+ row.className='saleItem'
+ const qty=c?.qty??1,rate=c?.rate??(c?.price!=null?c.price/qty:null)
+ row.innerHTML=`<input aria-label="Nội dung" placeholder="Tên khoản thu" required maxlength="80" value="${esc(c?.label||'')}">
+ <label class="rateField">Đơn giá (₫)<input class="lineRate" placeholder="Giá ₫" required type="number" inputmode="numeric" min="1000" step="1000" max="10000000"></label>
+ <label class="qtyField">Số lượng<input class="lineQty" required type="number" inputmode="numeric" min="1" step="1" max="10000"></label>
+ <div class="lineAmount">Thành tiền <output></output></div>
+ <button type="button" aria-label="Bỏ dòng">×</button>`
+ row.querySelector('.lineRate').value=rate==null?'':rate*1000
+ row.querySelector('.lineQty').value=qty
+ row.oninput=()=>{
+  const {price}=saleValues(row)
+  row.querySelector('output').textContent=price>0?money(price):'—'
+  row.querySelector('.lineRate').setCustomValidity(price>10000?'Mỗi khoản tối đa 10.000.000 ₫.':'')
+ }
+ row.oninput()
+ row.lastChild.onclick=()=>{row.remove();estimate()}
+ return row
 }
 function showReceipt(r){
  openSheet('Phiếu thu',`<div class="slip"><h2>TeeHee Studio</h2>
@@ -225,7 +243,7 @@ function correctReceipt(r,remove){
  const form=$('#correctBill'),fields=form.elements,rows=$('#billRows')
  $('#backBill').onclick=()=>showReceipt(r)
  function values(){
-  const lines=fixed.concat([...rows.children].map(row=>({label:row.children[0].value.trim(),price:+row.children[1].value/1000})))
+  const lines=fixed.concat([...rows.children].map(saleValues))
   return {customer:fields.customer.value.trim(),method:fields.method.value,discount:+fields.discount.value/1000,lines}
  }
  function refresh(){

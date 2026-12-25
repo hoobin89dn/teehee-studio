@@ -94,5 +94,19 @@ const change={...edit,receipt:promo.receipt,revision:voucherBill.revision,lines:
 await assert.rejects(admin(change),/receipt_voucher/)
 state=await admin({...change,discount:5})
 assert.equal(state.receipts[0].total,95)
+const stones={label:'Đính đá',qty:4,rate:5,price:20}
+const multi={...walk,receipt:crypto.randomUUID(),lines:[stones],expected:20}
+for(const qty of [0,-1,2.5,5,null,100000]){
+ await assert.rejects(admin({...multi,op:'quote',lines:[{...stones,qty}]}),/sale_invalid/)
+}
+assert.deepEqual((await admin({...multi,op:'quote'})).lines,[stones])
+state=await admin(multi)
+const saved=state.receipts.find(b=>b.id===multi.receipt)
+assert.deepEqual(saved.lines,[stones])
+const fix={...edit,receipt:saved.id,revision:saved.revision,discount:0,lines:[{...stones,qty:6}]}
+await assert.rejects(admin(fix),/sale_invalid/)
+fix.lines[0].price=30
+state=await admin(fix)
+assert.deepEqual(state.receipts.find(b=>b.id===saved.id).lines,fix.lines)
 console.log('Operations, role gates, shift, parallel, shade, deposit, commission, review, campaign OK')
 }finally{await db.close()}

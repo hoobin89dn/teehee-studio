@@ -161,7 +161,11 @@ function report5(dates){
   if(r.phone)phones.add(r.phone)
   const hour=v?clock(Math.floor(v.start_at/60)*60):clock(Math.floor((new Date(r.paid_at).getUTCHours()+7)%24)*60)
   hours[hour]=(hours[hour]||0)+1
-  for(const name of [...(v?.services||[]).map(i=>db.catalog[i].label),...r.lines.slice(r.walk_in?0:1).map(l=>l.label)])freq[name]=(freq[name]||0)+1
+  for(const id of v?.services||[]){
+   const name=db.catalog[id].label
+   freq[name]=(freq[name]||0)+1
+  }
+  for(const line of r.lines.slice(r.walk_in?0:1))freq[line.label]=(freq[line.label]||0)+(line.qty??1)
  }
  const fresh=[...phones].filter(t=>!db.receipts.some(r=>r.phone===t&&localDay(r.paid_at)<dates[0])).length
  stat5([['Doanh thu',money(income)],['Chi phí',money(cost)],['Lãi tạm tính',money(income-cost)]])
