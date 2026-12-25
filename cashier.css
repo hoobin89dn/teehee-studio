@@ -86,3 +86,4 @@
 #billFiles::file-selector-button{padding:12px;background:var(--wine);color:white;border:none;border-radius:10px;font-weight:600}
 #billFallback small{display:block;margin:0 0 10px}
 #scanMessage:not(:empty){padding:10px 12px;border-radius:12px;background:#f8eee6;color:#57253b}
+#pickBill{display:grid;place-items:center;flex:1;min-height:48px;border:1px solid #dfc9c6;border-radius:13px;background:white;color:var(--wine);text-decoration:none;font-weight:600}
